@@ -10369,6 +10369,24 @@ function plSlotSubmit(ds,h){
   };
 })();
 
+/* ===== blk48: yumuşak gölge sistemi (kartlar, kutular, tablolar, pencereler) ===== */
+(function(){ const st=document.createElement('style'); st.id='shadowSys'; st.textContent=`
+:root{--sh1:0 1px 2px rgba(15,40,60,.06),0 4px 14px rgba(15,40,60,.07);--sh2:0 2px 4px rgba(15,40,60,.08),0 10px 26px rgba(15,40,60,.13);--sh3:0 12px 44px rgba(10,30,50,.28)}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--sh1:0 0 0 1px rgba(255,255,255,.05),0 4px 16px rgba(0,0,0,.35);--sh2:0 0 0 1px rgba(255,255,255,.09),0 10px 28px rgba(0,0,0,.5);--sh3:0 12px 44px rgba(0,0,0,.6)}}
+:root[data-theme="dark"]{--sh1:0 0 0 1px rgba(255,255,255,.05),0 4px 16px rgba(0,0,0,.35);--sh2:0 0 0 1px rgba(255,255,255,.09),0 10px 28px rgba(0,0,0,.5);--sh3:0 12px 44px rgba(0,0,0,.6)}
+.card,.kcard,.kpi,.stat,.hubtile,.hubchip,.attn-item,.sb-card{box-shadow:var(--sh1)}
+.hubtile{transition:transform .15s ease,box-shadow .15s ease}
+.hubtile:hover,.hubtile:focus,.card.rowlink:hover,.kcard:hover{box-shadow:var(--sh2)!important}
+.hubtile:hover,.hubtile:focus{transform:translateY(-3px)}
+.hubtile:active{transform:translateY(-1px)}
+.card table{border-collapse:separate;border-spacing:0}
+.drawer{box-shadow:var(--sh3)!important}
+#qsheet{box-shadow:0 -8px 30px rgba(10,30,50,.25)}
+#btabs{box-shadow:0 -2px 14px rgba(10,30,50,.10)}
+.modal,.dlg,.popup{box-shadow:var(--sh3)}
+@media (prefers-reduced-motion: reduce){.hubtile{transition:none}.hubtile:hover{transform:none}}
+`; document.head.appendChild(st); })();
+
 /* ============ INIT ============ */
 boot();
 </script>
