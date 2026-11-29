@@ -629,7 +629,7 @@ function render(){
   const fns={dashboard:renderDashboard,athletes:renderAthletes,parents:renderParents,groups:renderGroups,
     schedule:renderSchedule,trainplan:renderTrainPlan,weekly:renderWeekly,makeups:renderMakeups,times:renderTimes,levels:renderLevels,attendance:renderAttendance,development:renderDevelopment,competitions:renderCompetitions,
     crm:renderCRM,coaches:renderCoaches,payments:renderPayments,announcements:renderAnnouncements,tickets:renderTickets,
-    absences:(c=>renderAbsences(c)),reports:renderReports,settings:renderSettings,ai:renderAI,approvals:renderApprovals,insights:renderInsights,rentals:renderRentals,extpk:(c=>renderExtPk(c)),plsum:(c=>renderPlSummary(c)),expiring:(c=>renderExpiring(c)),agecats:(c=>renderAgeCats(c)),branchrep:(c=>renderBranchRep(c)),home:(c=>renderHome(c)),plcancels:(c=>renderPlCancels(c)),daychanges:(c=>renderDayChanges(c)),summary:(c=>renderDashboard(c)),hub_sporcular:(c=>renderHub(c,'sporcular')),hub_dersler:(c=>renderHub(c,'dersler')),hub_gelisim:(c=>renderHub(c,'gelisim')),hub_antrenorler:(c=>renderHub(c,'antrenorler')),hub_finans:(c=>renderHub(c,'finans')),hub_iletisim:(c=>renderHub(c,'iletisim')),hub_onaylar:(c=>renderHub(c,'onaylar')),hub_sistem:(c=>renderHub(c,'sistem')),asstmode:(c=>renderAsstMode(c)),finance:renderFinance,poolreport:renderPoolReport,dailylessons:renderDailyLessons,monthlylessons:renderMonthlyLessons,ratings:renderRatings,myratings:renderMyRatings,rate:renderRate,messages:renderMessages,surveys:renderSurveys,leaves:renderLeaves,discounts:renderDiscounts,devreport:renderDevReport,audit:renderAudit,payroll:renderPayroll,atthist:renderAttHistory,newitems:renderNewItems,privlesson:renderPrivLessons};
+    absences:(c=>renderAbsences(c)),reports:renderReports,settings:renderSettings,ai:renderAI,approvals:renderApprovals,insights:renderInsights,rentals:renderRentals,extpk:(c=>renderExtPk(c)),plsum:(c=>renderPlSummary(c)),expiring:(c=>renderExpiring(c)),agecats:(c=>renderAgeCats(c)),branchrep:(c=>renderBranchRep(c)),home:(c=>renderHome(c)),effscore:(c=>renderEffScore(c)),plcancels:(c=>renderPlCancels(c)),daychanges:(c=>renderDayChanges(c)),summary:(c=>renderDashboard(c)),hub_sporcular:(c=>renderHub(c,'sporcular')),hub_dersler:(c=>renderHub(c,'dersler')),hub_gelisim:(c=>renderHub(c,'gelisim')),hub_antrenorler:(c=>renderHub(c,'antrenorler')),hub_finans:(c=>renderHub(c,'finans')),hub_iletisim:(c=>renderHub(c,'iletisim')),hub_onaylar:(c=>renderHub(c,'onaylar')),hub_sistem:(c=>renderHub(c,'sistem')),asstmode:(c=>renderAsstMode(c)),finance:renderFinance,poolreport:renderPoolReport,dailylessons:renderDailyLessons,monthlylessons:renderMonthlyLessons,ratings:renderRatings,myratings:renderMyRatings,rate:renderRate,messages:renderMessages,surveys:renderSurveys,leaves:renderLeaves,discounts:renderDiscounts,devreport:renderDevReport,audit:renderAudit,payroll:renderPayroll,atthist:renderAttHistory,newitems:renderNewItems,privlesson:renderPrivLessons};
   c.innerHTML='';
   (fns[route]||renderDashboard)(c);
 }
@@ -10476,6 +10476,137 @@ function renderPlCancels(c){
   ASST_ROUTES.privateLessons=(ASST_ROUTES.privateLessons||[]).concat(['plcancels']);
   [NAV_GROUPS.admin,NAV_GROUPS.coach].forEach(gs=>{ (gs||[]).forEach(g=>{ if(g[1].indexOf('plsum')>-1&&g[1].indexOf('plcancels')<0) g[1].splice(g[1].indexOf('plsum')+1,0,'plcancels'); }); });
   HUB_ADM.concat(HUB_SPECS.coach).forEach(h=>{ if(h.id==='dersler'&&h.items.indexOf('plsum')>-1&&h.items.indexOf('plcancels')<0) h.items.splice(h.items.indexOf('plsum')+1,0,'plcancels'); });
+})();
+
+/* ===== blk51: ANTRENÖR VERİMLİLİK PUANI ===== */
+TITLES.effscore='Verimlilik Puanı'; HUB_DESC.effscore='Hoca verimlilik puanı (yalnızca yönetici)';
+['levelLog','effScores','effConfig'].forEach(k=>{ if(C_COLLS.indexOf(k)<0) C_COLLS.push(k); if(!SB_SPECS.some(s=>s.c===k)) SB_SPECS.push({c:k,t:'arr'}); if(typeof AU_COLL==='object') AU_COLL[k]=k==='levelLog'?'Seviye geçiş kaydı':k==='effScores'?'Verimlilik puanı':'Verimlilik ayarı'; });
+const EF_DEF={load:33,rel:17,att:12,pres:13,rate:15,grow:10};
+const EF_LBL={load:'Ders yükü',rel:'Güvenilirlik',att:'Yoklama disiplini',pres:'Sporcu devamı',rate:'Veli/sporcu puanı',grow:'Gelişim'};
+const efReal=()=>role==='admin'&&!window.__asst&&!window.__accView&&!(typeof isAccReal==='function'&&isAccReal());
+function efEns(){ DB.levelLog=DB.levelLog||[]; DB.effScores=DB.effScores||[]; DB.effConfig=DB.effConfig||[]; }
+function efCfg(){ efEns(); const r=DB.effConfig.find(x=>x.id==='cfg')||{}; const w=Object.assign({},EF_DEF,r.w||{}); return {w,tgt:r.tgt||{}}; }
+const efAdd=(ds,n)=>fbAddDays(ds,n);
+function efDays(from,to){ const o=[]; for(let d=from;d<=to;d=efAdd(d,1)) o.push(d); return o; }
+function efSessions(from,to){
+  const t=todayStr(), out=[];
+  efDays(from,to).forEach(ds=>{ if(ds>t) return; DB.groups.forEach(g=>{ try{
+    if(!groupOnDay(g,ds)||gCancelled(g,ds)) return; if(typeof mergeSkip==='function'&&mergeSkip(g,ds)) return;
+    const m=groupMinutes(g,ds); const h=Math.max(0,(m[1]-m[0])/60); out.push({g,ds,eff:effCoach(g,ds),h});
+  }catch(e){} }); });
+  return out;
+}
+function efCalcAll(to,fastDays,slowDays){
+  const from=efAdd(to,-(fastDays-1)), sFrom=efAdd(to,-(slowDays-1)), t=todayStr();
+  const S=efSessions(from,to), cfg=efCfg(); const res={};
+  const co=id=>res[id]||(res[id]={hours:0,planned:0,att:{d:0,t:0},pres:{p:0,t:0},inc:0});
+  S.forEach(s=>{ if(s.eff){ const r=co(s.eff); r.hours+=s.h; r.planned++; if(s.ds<t){ r.att.t++; const k=s.g.id+'|'+s.ds; const rec=DB.attendanceLog[k]; if(rec&&Object.keys(rec).length){ r.att.d++; Object.keys(rec).forEach(a=>{ r.pres.t++; if(ATT_PRESENT.indexOf(rec[a])>-1) r.pres.p++; }); } } }
+    (DB.dayHelpers||[]).filter(h=>h.group===s.g.id&&h.date===s.ds&&h.coach&&h.coach!==s.eff).forEach(h=>{ co(h.coach).hours+=s.h*0.5; }); });
+  const seen={}; (DB.privateLessons||[]).forEach(p=>{ if(p._stub||p.status!=='Onaylandı'||p.date<from||p.date>to||p.date>t) return; const k=(p.sid||p.id)+'|'+p.coach; if(seen[k]) return; seen[k]=1; const r=co(p.coach); r.hours+=1; r.planned++; });
+  (DB.privateLessons||[]).forEach(p=>{ if(p._stub||p.status!=='İptal'||p.date<from||p.date>to) return; if(String(p.reason||'').indexOf('Antrenör mazereti')===0) co(p.coach).inc++; });
+  (DB.coachSwaps||[]).forEach(s=>{ if(s.date>=from&&s.date<=to&&s.orig) co(s.orig).inc++; });
+  const active=Object.keys(res).filter(id=>res[id].hours>0), nd=fastDays;
+  const avgH=active.length?active.reduce((a,id)=>a+res[id].hours,0)/active.length:0;
+  const rows=lrAdminRows(), isl=(DB.levelLog||[]);
+  const hasLog=isl.some(x=>!x.base), hasRec=(DB.records||[]).length>0;
+  const out={};
+  (DB.coaches||[]).forEach(cx=>{ const id=cx.id, r=res[id]||{hours:0,planned:0,att:{d:0,t:0},pres:{p:0,t:0},inc:0}; const c={};
+    const wk=cfg.tgt[id]>0?Number(cfg.tgt[id]):0; const target=wk>0?wk*nd/7:avgH;
+    c.load=target>0&&r.hours>0?{v:Math.min(100,r.hours/target*80),raw:r.hours.toFixed(1).replace('.',',')+' sa'}:(r.hours>0?{v:80,raw:r.hours.toFixed(1).replace('.',',')+' sa'}:null);
+    c.rel=r.planned>0?{v:Math.max(0,100-10*r.inc),raw:r.inc+' olay'}:null;
+    c.att=r.att.t>0?{v:r.att.d/r.att.t*100,raw:r.att.d+'/'+r.att.t}:null;
+    c.pres=r.pres.t>0?{v:r.pres.p/r.pres.t*100,raw:r.pres.p+'/'+r.pres.t}:null;
+    const rr=rows.filter(x=>x.coach===id&&x.date>=sFrom&&x.date<=to&&Number(x.stars)>0); c.rate=rr.length>=3?{v:lrAvg(rr)/5*100,raw:lrFmt(lrAvg(rr))+' ★ ('+rr.length+')'}:null;
+    const ath=DB.athletes.filter(a=>a.coach===id&&a.status==='active');
+    if(ath.length>=5&&(hasLog||hasRec)){ const parts=[]; const ids=new Set(ath.map(a=>a.id));
+      if(hasLog){ const up=isl.filter(x=>!x.base&&x.up&&x.coach===id&&x.at>=sFrom&&x.at<=to).length; parts.push({w:.6,v:Math.min(100,up/ath.length/0.15*100),raw:up+' geçiş'}); }
+      if(hasRec){ let imp=0; const rec=DB.records.filter(x=>ids.has(x.athlete)); rec.filter(x=>x.date>=sFrom&&x.date<=to).forEach(x=>{ const tm=parseFloat(x.time); if(!(tm>0)) return; if(rec.some(y=>y.athlete===x.athlete&&y.event===x.event&&y.date<x.date&&parseFloat(y.time)>tm)) imp++; }); parts.push({w:.4,v:Math.min(100,imp/ath.length/0.3*100),raw:imp+' iyileşme'}); }
+      const sw=parts.reduce((a,p)=>a+p.w,0); c.grow={v:parts.reduce((a,p)=>a+p.v*p.w,0)/sw,raw:parts.map(p=>p.raw).join(' · ')}; } else c.grow=null;
+    let tw=0,ts=0; Object.keys(EF_DEF).forEach(k=>{ if(c[k]){ const w=Number(cfg.w[k])||0; tw+=w; ts+=c[k].v*w; } });
+    out[id]={c,total:(c.load&&tw>0)?Math.round(ts/tw):null};
+  });
+  return out;
+}
+function efCompute(off){ const to=efAdd(todayStr(),-30*(off||0)); const cur=efCalcAll(to,30,90), prev=efCalcAll(efAdd(to,-30),30,90); return {cur,prev,to}; }
+/* --- seviye/grup geçiş kaydı (yalnızca gerçek yönetici) --- */
+function efDetect(){
+  if(!efReal()||!DB.athletes||!DB.athletes.length) return false; efEns(); const L=DB.levelLog, today=todayStr(), ord=levelOrder(); let ch=false;
+  const last={}; L.forEach(x=>{ last[x.athlete]=x; });
+  const gl=id=>{ const g=DB.groups.find(x=>x.id===id); return g?g.level:''; }, ix=v=>ord.indexOf(v);
+  DB.athletes.forEach(a=>{ const lv=a.level||'', gp=a.group||''; const p=last[a.id];
+    if(!p){ L.push({id:'ll_'+a.id+'_0',athlete:a.id,coach:a.coach||'',tl:lv,tg:gp,base:true,at:today}); ch=true; return; }
+    if((p.tl||'')===lv&&(p.tg||'')===gp) return;
+    const lvUp=ix(p.tl)>-1&&ix(lv)>-1&&ix(lv)>ix(p.tl), lvDown=ix(p.tl)>-1&&ix(lv)>-1&&ix(lv)<ix(p.tl);
+    const gUp=!!p.tg&&!!gp&&ix(gl(p.tg))>-1&&ix(gl(gp))>ix(gl(p.tg));
+    L.push({id:'ll_'+a.id+'_'+Date.now().toString(36)+Math.random().toString(36).slice(2,4),athlete:a.id,coach:a.coach||(DB.groups.find(g=>g.id===gp)||{}).coach||'',fl:p.tl||'',tl:lv,fg:p.tg||'',tg:gp,up:!lvDown&&(lvUp||gUp),at:today}); ch=true; });
+  return ch;
+}
+{ const _s=save; save=function(){ try{ efDetect(); }catch(e){ console.error(e); } return _s.apply(this,arguments); }; }
+function efPublish(force){
+  if(!efReal()) return; const now=Date.now(); if(!force&&window.__efAt&&now-window.__efAt<20*60*1000) return; window.__efAt=now;
+  efEns(); let ch=false; try{ ch=efDetect(); }catch(e){}
+  const R=efCompute(0), t=todayStr();
+  (DB.coaches||[]).forEach(cx=>{ const a=R.cur[cx.id], b=R.prev[cx.id]; const row=DB.effScores.find(x=>x.id===cx.id);
+    const nv={id:cx.id,score:a?a.total:null,prev:b?b.total:null,at:t};
+    if(nv.score===null&&!row) return;
+    if(!row){ DB.effScores.push(nv); ch=true; } else if(row.score!==nv.score||row.prev!==nv.prev||row.at!==t){ Object.assign(row,nv); ch=true; } });
+  if(ch) save();
+}
+{ const o=render; render=function(){ const r=o.apply(this,arguments); try{ if(efReal()) efPublish(false); }catch(e){ console.error(e); } return r; }; }
+/* --- yönetici sayfası --- */
+let efOff=0;
+function efShift(n){ efOff=Math.max(0,efOff+n); renderEffScore($('#content')); }
+function renderEffScore(c){
+  if(!efReal()){ c.innerHTML='<div class="card">Bu sayfayı yalnızca yönetici görebilir.</div>'; return; }
+  efEns(); const R=efCompute(efOff), cfg=efCfg(); const ids=(DB.coaches||[]).map(x=>x.id).filter(id=>R.cur[id]&&R.cur[id].total!==null).sort((a,b)=>R.cur[b].total-R.cur[a].total);
+  const none=(DB.coaches||[]).filter(x=>!(R.cur[x.id]&&R.cur[x.id].total!==null));
+  const arrow=(a,b)=>{ if(b===null||b===undefined||a===null) return '<span style="color:var(--muted)">—</span>'; const d=a-b; return d>=1?'<b style="color:#16a34a">↑ '+d+'</b>':d<=-1?'<b style="color:#dc2626">↓ '+(-d)+'</b>':'<span style="color:var(--muted)">→</span>'; };
+  const cell=(x)=>x?`<td title="${escHtml(x.raw)}">%${Math.round(x.v)}<div style="font-size:11px;color:var(--muted);">${escHtml(x.raw)}</div></td>`:'<td style="color:var(--muted)">—</td>';
+  const to=R.to, from=efAdd(to,-29), sum=Object.keys(EF_DEF).reduce((a,k)=>a+(Number(cfg.w[k])||0),0);
+  const upL=(DB.levelLog||[]).filter(x=>!x.base).sort((a,b)=>String(b.at).localeCompare(String(a.at))).slice(0,15);
+  c.innerHTML=`<div class="note-banner" style="margin-bottom:12px;font-size:13px;">Antrenörler yalnızca kendi toplam puanını ve ↑/↓ yönünü görür. Bileşenler, yüzdeler ve ağırlıklar sadece bu sayfada görünür. Puan, siz uygulamayı açtıkça güncellenir.</div>
+  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px;"><b>${escHtml(fmtDate(from))} – ${escHtml(fmtDate(to))}</b><span style="color:var(--muted);font-size:12.5px;">(son 30 gün; gelişim ve puan bileşenleri 90 gün)</span><span style="flex:1"></span>
+   <button class="btn sm" onclick="efShift(1)">← Önceki 30 gün</button>${efOff?'<button class="btn sm" onclick="efShift(-1)">Sonraki →</button>':''}</div>
+  <div class="card" style="padding:0;overflow:auto;"><table><thead><tr><th>#</th><th>Antrenör</th><th>Toplam</th><th>Önceki</th>${Object.keys(EF_DEF).map(k=>`<th>${EF_LBL[k]}<div style="font-size:11px;font-weight:400;color:var(--muted);">%${Number(cfg.w[k])||0} ağırlık</div></th>`).join('')}</tr></thead><tbody>
+  ${ids.map((id,i)=>{ const a=R.cur[id], b=R.prev[id]; return `<tr><td>${i+1}</td><td class="name-cell">${escHtml(coachName(id))}</td><td><b style="font-size:17px;">${a.total}</b></td><td>${b&&b.total!==null?b.total:'—'} ${arrow(a.total,b?b.total:null)}</td>${Object.keys(EF_DEF).map(k=>cell(a.c[k])).join('')}</tr>`; }).join('')||'<tr><td colspan="10" style="padding:16px;color:var(--muted);">Bu dönemde puan hesaplanacak ders verisi yok.</td></tr>'}
+  </tbody></table></div>
+  ${none.length?`<div style="font-size:12.5px;color:var(--muted);margin-top:6px;">Bu dönemde dersi görünmeyen hocalar puan almadı: ${none.map(x=>escHtml(x.name)).join(', ')}</div>`:''}
+  <div style="font-size:12px;color:var(--muted);margin-top:6px;">Verisi olmayan bileşen (örneğin yeterli puan veya geçiş yok) "—" görünür ve ağırlığı diğer bileşenlere dağıtılır. Kiracı ve dış antrenör dersleri hesaba girmez.</div>
+  <div class="section-title">Ağırlıklar ve hedefler</div><div class="card">
+   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;">${Object.keys(EF_DEF).map(k=>`<div class="field"><label for="ef_w_${k}">${EF_LBL[k]} (%)</label><input id="ef_w_${k}" type="number" min="0" max="100" value="${Number(cfg.w[k])||0}"></div>`).join('')}</div>
+   <div style="font-size:12.5px;color:var(--muted);margin:2px 0 10px;">Toplam şu an ${sum}. 100 olması şart değil, oranlanır. Gelişim şimdilik %10; veri birikince artırabilirsiniz.</div>
+   <details><summary style="cursor:pointer;font-weight:600;">Haftalık ders saati hedefi (isteğe bağlı)</summary><div style="font-size:12.5px;color:var(--muted);margin:6px 0;">Boş bırakılırsa o hoca için kulüp ortalaması hedef alınır. Yarı zamanlı hocalar için hedef girin.</div>
+   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px;">${(DB.coaches||[]).map(x=>`<div class="field"><label for="ef_t_${escHtml(x.id)}">${escHtml(x.name)}</label><input id="ef_t_${escHtml(x.id)}" type="number" min="0" max="80" step="0.5" value="${cfg.tgt[x.id]||''}" placeholder="saat/hafta"></div>`).join('')}</div></details>
+   <div style="margin-top:10px;"><button class="btn primary" onclick="efSaveCfg()">Ayarları kaydet</button></div></div>
+  <div class="section-title">Son seviye/grup geçişleri</div><div class="card" style="padding:0;overflow:auto;"><table><thead><tr><th>Tarih</th><th>Sporcu</th><th>Antrenör</th><th>Seviye</th><th>Grup</th><th>Yükselme</th></tr></thead><tbody>
+  ${upL.map(x=>`<tr><td>${escHtml(fmtDate(x.at))}</td><td>${escHtml(athleteName(x.athlete))}</td><td>${escHtml(coachName(x.coach))}</td><td>${escHtml((x.fl||'—')+' → '+(x.tl||'—'))}</td><td>${escHtml(((DB.groups.find(g=>g.id===x.fg)||{}).name||'—')+' → '+((DB.groups.find(g=>g.id===x.tg)||{}).name||'—'))}</td><td>${x.up?'✓':'—'}</td></tr>`).join('')||'<tr><td colspan="6" style="padding:16px;color:var(--muted);">Henüz kayıtlı geçiş yok. Bundan sonraki seviye ve grup değişiklikleri burada birikecek.</td></tr>'}
+  </tbody></table></div>`;
+}
+function efSaveCfg(){
+  if(!efReal()) return; efEns(); const w={}, tgt={}; let bad=false;
+  Object.keys(EF_DEF).forEach(k=>{ const v=Number(document.getElementById('ef_w_'+k).value); if(!(v>=0&&v<=100)) bad=true; w[k]=v; });
+  if(bad||!Object.keys(w).some(k=>w[k]>0)){ alert('Ağırlıklar 0-100 arasında olmalı ve en az biri 0\'dan büyük olmalı.'); return; }
+  (DB.coaches||[]).forEach(x=>{ const e=document.getElementById('ef_t_'+x.id); const v=e?Number(e.value):0; if(v>0) tgt[x.id]=v; });
+  const row=DB.effConfig.find(x=>x.id==='cfg'); if(row){ row.w=w; row.tgt=tgt; } else DB.effConfig.push({id:'cfg',w,tgt});
+  window.__efAt=0; save(); efPublish(true); renderEffScore($('#content'));
+}
+/* --- antrenör ana ekranı: yalnızca toplam puan --- */
+function efMine(){
+  const me=DB.currentUser&&DB.currentUser.coachId; if(role!=='coach'||window.__asst||!me) return null; efEns();
+  let row=(DB.effScores||[]).find(x=>x.id===me);
+  if(!row&&!SERVER){ const R=efCompute(0); if(R.cur[me]&&R.cur[me].total!==null) row={score:R.cur[me].total,prev:R.prev[me]?R.prev[me].total:null,at:todayStr()}; }
+  return row&&row.score!==null&&row.score!==undefined?row:null;
+}
+{ const _rh=renderHome; renderHome=function(c){ _rh(c); try{ const m=efMine(); if(!m) return; const g=c.querySelector('.hubgrid'); if(!g) return;
+    const d=(m.prev===null||m.prev===undefined)?null:m.score-m.prev; const ar=d===null?'':d>=1?'<span style="color:#16a34a;font-weight:800;">↑</span>':d<=-1?'<span style="color:#dc2626;font-weight:800;">↓</span>':'<span style="color:var(--muted);font-weight:800;">→</span>';
+    g.insertAdjacentHTML('beforebegin',`<div class="card" style="display:flex;align-items:center;gap:14px;margin-top:14px;"><div style="font-size:30px;">⚡</div><div style="flex:1;"><div style="font-size:12.5px;color:var(--muted);">Verimlilik puanım · son 30 gün</div><div style="font-size:30px;font-weight:800;line-height:1.1;">${m.score} ${ar}</div></div></div>`);
+  }catch(e){ console.error(e); } }; }
+(function(){
+  const ins=(arr,id,after,o)=>{ if(!arr||arr.some(x=>x.id===id)) return; const i=arr.findIndex(x=>x.id===after); arr.splice(i>=0?i+1:arr.length,0,o); };
+  ins(NAV.admin,'effscore','ratings',{id:'effscore',label:'Verimlilik Puanı',ic:'⚡'});
+  const g=NAV_GROUPS.admin.find(x=>x[0]==='Antrenörler'); if(g&&g[1].indexOf('effscore')<0) g[1].push('effscore');
+  HUB_ADM.forEach(h=>{ if(h.id==='antrenorler'&&h.items.indexOf('effscore')<0) h.items.push('effscore'); });
+  HUB_TABS.forEach(gr=>{ if(gr.some(x=>x[0]==='ratings')&&!gr.some(x=>x[0]==='effscore')) gr.push(['effscore','Verimlilik']); });
 })();
 
 /* ============ INIT ============ */
