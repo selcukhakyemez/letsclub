@@ -629,7 +629,7 @@ function render(){
   const fns={dashboard:renderDashboard,athletes:renderAthletes,parents:renderParents,groups:renderGroups,
     schedule:renderSchedule,trainplan:renderTrainPlan,weekly:renderWeekly,makeups:renderMakeups,times:renderTimes,levels:renderLevels,attendance:renderAttendance,development:renderDevelopment,competitions:renderCompetitions,
     crm:renderCRM,coaches:renderCoaches,payments:renderPayments,announcements:renderAnnouncements,tickets:renderTickets,
-    absences:(c=>renderAbsences(c)),reports:renderReports,settings:renderSettings,ai:renderAI,approvals:renderApprovals,insights:renderInsights,rentals:renderRentals,extpk:(c=>renderExtPk(c)),plsum:(c=>renderPlSummary(c)),expiring:(c=>renderExpiring(c)),agecats:(c=>renderAgeCats(c)),branchrep:(c=>renderBranchRep(c)),home:(c=>renderHome(c)),daychanges:(c=>renderDayChanges(c)),summary:(c=>renderDashboard(c)),hub_sporcular:(c=>renderHub(c,'sporcular')),hub_dersler:(c=>renderHub(c,'dersler')),hub_gelisim:(c=>renderHub(c,'gelisim')),hub_antrenorler:(c=>renderHub(c,'antrenorler')),hub_finans:(c=>renderHub(c,'finans')),hub_iletisim:(c=>renderHub(c,'iletisim')),hub_onaylar:(c=>renderHub(c,'onaylar')),hub_sistem:(c=>renderHub(c,'sistem')),asstmode:(c=>renderAsstMode(c)),finance:renderFinance,poolreport:renderPoolReport,dailylessons:renderDailyLessons,monthlylessons:renderMonthlyLessons,ratings:renderRatings,myratings:renderMyRatings,rate:renderRate,messages:renderMessages,surveys:renderSurveys,leaves:renderLeaves,discounts:renderDiscounts,devreport:renderDevReport,audit:renderAudit,payroll:renderPayroll,atthist:renderAttHistory,newitems:renderNewItems,privlesson:renderPrivLessons};
+    absences:(c=>renderAbsences(c)),reports:renderReports,settings:renderSettings,ai:renderAI,approvals:renderApprovals,insights:renderInsights,rentals:renderRentals,extpk:(c=>renderExtPk(c)),plsum:(c=>renderPlSummary(c)),expiring:(c=>renderExpiring(c)),agecats:(c=>renderAgeCats(c)),branchrep:(c=>renderBranchRep(c)),home:(c=>renderHome(c)),plcancels:(c=>renderPlCancels(c)),daychanges:(c=>renderDayChanges(c)),summary:(c=>renderDashboard(c)),hub_sporcular:(c=>renderHub(c,'sporcular')),hub_dersler:(c=>renderHub(c,'dersler')),hub_gelisim:(c=>renderHub(c,'gelisim')),hub_antrenorler:(c=>renderHub(c,'antrenorler')),hub_finans:(c=>renderHub(c,'finans')),hub_iletisim:(c=>renderHub(c,'iletisim')),hub_onaylar:(c=>renderHub(c,'onaylar')),hub_sistem:(c=>renderHub(c,'sistem')),asstmode:(c=>renderAsstMode(c)),finance:renderFinance,poolreport:renderPoolReport,dailylessons:renderDailyLessons,monthlylessons:renderMonthlyLessons,ratings:renderRatings,myratings:renderMyRatings,rate:renderRate,messages:renderMessages,surveys:renderSurveys,leaves:renderLeaves,discounts:renderDiscounts,devreport:renderDevReport,audit:renderAudit,payroll:renderPayroll,atthist:renderAttHistory,newitems:renderNewItems,privlesson:renderPrivLessons};
   c.innerHTML='';
   (fns[route]||renderDashboard)(c);
 }
@@ -9609,7 +9609,7 @@ function asstBuildNav(){
   const full=ASST_SAVED.nav, byId={}; full.filter(x=>x.id).forEach(x=>byId[x.id]=x);
   byId.asstmode={id:'asstmode',label:'Antrenör görünümüne dön',ic:'↩️'};
   const list=Array.from(ids).filter(i=>byId[i]).map(i=>byId[i]);
-  const grp=[['Genel',['dashboard','asstmode']],['Kayıtlar',['athletes','parents','groups','crm']],['Ders ve Yoklama',['schedule','leaves','privlesson','plsum','attendance','atthist','dailylessons','daychanges','makeups','expiring']]];
+  const grp=[['Genel',['dashboard','asstmode']],['Kayıtlar',['athletes','parents','groups','crm']],['Ders ve Yoklama',['schedule','leaves','privlesson','plsum','attendance','atthist','dailylessons','daychanges','makeups','expiring','plcancels']]];
   return {list,grp};
 }
 async function asstFlush(){ try{ if(SERVER&&SB.profile){ if(SB.timer){ clearTimeout(SB.timer); SB.timer=null; } await sbSyncNow(); await sbIdle(); } }catch(e){} }
@@ -10411,6 +10411,71 @@ function plSlotSubmit(ds,h){
       rows.sort((a,b)=>String(a[0]).localeCompare(String(b[0]))); }catch(e){}
     return rows;
   };
+})();
+
+/* ===== blk50: Özel ders iptalleri (hoca bazında, hafta/ay, nedenleriyle) ===== */
+TITLES.plcancels='Özel Ders İptalleri'; HUB_DESC.plcancels='Kim kaç ders iptal etti, nedenleri';
+const pcSel={mode:'week',off:0};
+function pcRange(){
+  if(pcSel.mode==='month'){ const n=new Date(); const d=new Date(n.getFullYear(),n.getMonth()+pcSel.off,1); const ym=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'); const days=monthDays(ym); return {from:days[0],to:days[days.length-1],label:monthLabel(ym)}; }
+  const a=weekStart(pcSel.off), b=new Date(a); b.setDate(b.getDate()+6); return {from:ymd(a),to:ymd(b),label:fmtDate(ymd(a))+' – '+fmtDate(ymd(b))};
+}
+function pcReasonOf(p){ const t=String(p.reason||''); const k=PL_CANCEL_REASONS.find(r=>t===r||t.indexOf(r+' —')===0); return k||(t?'Diğer':'Neden belirtilmemiş'); }
+function pcWho(p){ const b=p.decidedBy; return b==='admin'?'Yönetim':b==='parent'?'Veli':b==='athlete'?'Sporcu':b?'Antrenör':'—'; }
+function pcData(from,to){
+  const all=visiblePrivateLessons().filter(p=>!p._stub&&p.date>=from&&p.date<=to);
+  const can=all.filter(p=>p.status==='İptal'&&pcReasonOf(p)!=='Yanlış girilmiş kayıt');
+  const wrong=all.filter(p=>p.status==='İptal').length-can.length;
+  const planned=all.filter(p=>p.status==='Onaylandı').length+can.length;
+  return {can,wrong,planned};
+}
+function pcSet(k,v){ pcSel[k]=v; if(k==='mode') pcSel.off=0; pcSel.coach=pcSel.coach&&k==='mode'?pcSel.coach:pcSel.coach; renderPlCancels($('#content')); }
+function pcCoach(id){ pcSel.coach=pcSel.coach===id?'':id; renderPlCancels($('#content')); }
+function renderPlCancels(c){
+  const isCoach=role==='coach'; const R=pcRange(); const D=pcData(R.from,R.to);
+  const wk=(()=>{ const a=weekStart(0), b=new Date(a); b.setDate(b.getDate()+6); return pcData(ymd(a),ymd(b)); })();
+  const n=new Date(), ym0=n.getFullYear()+'-'+String(n.getMonth()+1).padStart(2,'0'), md=monthDays(ym0); const mo=pcData(md[0],md[md.length-1]);
+  const reasons=PL_CANCEL_REASONS.filter(r=>r!=='Yanlış girilmiş kayıt').concat(['Neden belirtilmemiş']);
+  const cnt={}; D.can.forEach(p=>{ const k=pcReasonOf(p); cnt[k]=(cnt[k]||0)+1; });
+  const chips=reasons.filter(r=>cnt[r]).map(r=>`<span class="badge amber" style="margin:0 4px 4px 0;">${escHtml(r)} · ${cnt[r]}</span>`).join('')||'<span style="color:var(--muted);font-size:13px;">Bu dönemde iptal yok 🎉</span>';
+  const pct=(a,b)=>b?Math.round(a*100/b)+'%':'—';
+  const tile=(l,v,s)=>`<div class="card" style="padding:14px 16px;"><div style="font-size:12.5px;color:var(--muted);">${l}</div><div style="font-size:26px;font-weight:800;line-height:1.2;">${v}</div>${s?`<div style="font-size:12px;color:var(--muted);">${s}</div>`:''}</div>`;
+  // hoca tablosu
+  let tbl='';
+  if(!isCoach){
+    const by={}; D.can.forEach(p=>{ (by[p.coach]=by[p.coach]||[]).push(p); });
+    const held={}; visiblePrivateLessons().filter(p=>!p._stub&&p.date>=R.from&&p.date<=R.to&&p.status==='Onaylandı').forEach(p=>{ held[p.coach]=(held[p.coach]||0)+1; });
+    const ids=Array.from(new Set(Object.keys(by).concat(Object.keys(held)))).sort((a,b)=>((by[b]||[]).length-(by[a]||[]).length)||coachName(a).localeCompare(coachName(b),'tr'));
+    tbl=`<div class="card" style="padding:0;overflow:auto;margin-top:14px;"><table><thead><tr><th>Antrenör</th><th>İptal</th><th>Planlanan ders</th><th>İptal oranı</th><th>Nedenler</th></tr></thead><tbody>
+    ${ids.map(id=>{ const L=by[id]||[], pl=(held[id]||0)+L.length, rc={}; L.forEach(p=>{ const k=pcReasonOf(p); rc[k]=(rc[k]||0)+1; });
+      return `<tr class="rowlink" onclick="pcCoach('${escHtml(id)}')" style="${pcSel.coach===id?'background:var(--amber-light);':''}"><td class="name-cell">${escHtml(coachName(id))}</td><td><b>${L.length}</b></td><td>${pl}</td><td>${pct(L.length,pl)}</td>
+      <td>${Object.keys(rc).map(k=>`<span class="badge grey" style="margin:0 4px 2px 0;">${escHtml(k)} · ${rc[k]}</span>`).join('')||'<span style="color:var(--muted)">—</span>'}</td></tr>`; }).join('')||'<tr><td colspan="5" style="color:var(--muted);padding:16px;">Bu dönemde özel ders kaydı yok.</td></tr>'}
+    </tbody></table></div><div style="font-size:12px;color:var(--muted);margin-top:6px;">Bir antrenöre tıklayınca aşağıdaki liste sadece onun iptallerini gösterir. Tekrar tıklayınca kalkar.</div>`;
+  }
+  const list=D.can.filter(p=>isCoach||!pcSel.coach||p.coach===pcSel.coach).slice().sort((a,b)=>(b.date+String(b.hour).padStart(2,'0')).localeCompare(a.date+String(a.hour).padStart(2,'0')));
+  c.innerHTML=`<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px;">
+    <button class="btn sm ${pcSel.mode==='week'?'primary':''}" onclick="pcSet('mode','week')">Haftalık</button><button class="btn sm ${pcSel.mode==='month'?'primary':''}" onclick="pcSet('mode','month')">Aylık</button>
+    <span style="flex:1"></span><button class="btn sm" onclick="pcSet('off',${pcSel.off-1})" aria-label="Önceki">←</button><b style="min-width:150px;text-align:center;">${escHtml(R.label)}</b><button class="btn sm" onclick="pcSet('off',${pcSel.off+1})" aria-label="Sonraki">→</button>${pcSel.off?`<button class="btn sm" onclick="pcSet('off',0)">Bugün</button>`:''}</div>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;">
+    ${tile(isCoach?'Benim iptallerim (dönem)':'İptal (seçili dönem)',D.can.length,'planlanan '+D.planned+' dersten · '+pct(D.can.length,D.planned))}
+    ${tile('Bu hafta',wk.can.length,'planlanan '+wk.planned)}${tile('Bu ay',mo.can.length,'planlanan '+mo.planned)}</div>
+  <div class="card" style="margin-top:12px;"><div style="font-weight:700;margin-bottom:8px;">Nedenler</div>${chips}</div>
+  ${tbl}
+  <div class="section-title">İptal edilen dersler${!isCoach&&pcSel.coach?' · '+escHtml(coachName(pcSel.coach)):''} (${list.length})</div>
+  <div class="card" style="padding:0;overflow:auto;"><table><thead><tr><th>Ders tarihi</th><th>Saat</th><th>Sporcu</th>${isCoach?'':'<th>Antrenör</th>'}<th>Neden</th><th>İptal eden</th><th>İptal günü</th></tr></thead><tbody>
+  ${list.map(p=>`<tr><td>${escHtml(fmtDate(p.date))}</td><td>${p.hour}:00</td><td>${escHtml(athleteName(p.athlete))}</td>${isCoach?'':`<td>${escHtml(coachName(p.coach))}</td>`}<td>${escHtml(p.reason||'—')}</td><td>${pcWho(p)}</td><td>${p.decidedAt?escHtml(fmtDate(p.decidedAt)):'—'}</td></tr>`).join('')||`<tr><td colspan="7" style="color:var(--muted);padding:16px;">Bu dönemde iptal yok.</td></tr>`}
+  </tbody></table></div>
+  ${D.wrong?`<div style="font-size:12px;color:var(--muted);margin-top:6px;">"Yanlış girilmiş kayıt" nedeniyle iptal edilen ${D.wrong} kayıt sayıma katılmadı.</div>`:''}`;
+}
+(function(){
+  let s=null; // route haritası render içinde: renderPlCancels'i bağla
+  const ins=(arr,id,after,o)=>{ if(!arr||arr.some(x=>x.id===id)) return; const i=arr.findIndex(x=>x.id===after); arr.splice(i>=0?i+1:arr.length,0,o); };
+  const it={id:'plcancels',label:'Özel Ders İptalleri',ic:'🚫'};
+  ins(NAV.admin,'plcancels','plsum',it); ins(NAV.coach,'plcancels','plsum',it);
+  HUB_TABS.forEach(g=>{ if(g.some(x=>x[0]==='plsum')&&!g.some(x=>x[0]==='plcancels')) g.push(['plcancels','İptaller']); });
+  ASST_ROUTES.privateLessons=(ASST_ROUTES.privateLessons||[]).concat(['plcancels']);
+  [NAV_GROUPS.admin,NAV_GROUPS.coach].forEach(gs=>{ (gs||[]).forEach(g=>{ if(g[1].indexOf('plsum')>-1&&g[1].indexOf('plcancels')<0) g[1].splice(g[1].indexOf('plsum')+1,0,'plcancels'); }); });
+  HUB_ADM.concat(HUB_SPECS.coach).forEach(h=>{ if(h.id==='dersler'&&h.items.indexOf('plsum')>-1&&h.items.indexOf('plcancels')<0) h.items.splice(h.items.indexOf('plsum')+1,0,'plcancels'); });
 })();
 
 /* ============ INIT ============ */
