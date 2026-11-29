@@ -10387,6 +10387,32 @@ function plSlotSubmit(ds,h){
 @media (prefers-reduced-motion: reduce){.hubtile{transition:none}.hubtile:hover{transform:none}}
 `; document.head.appendChild(st); })();
 
+/* ===== blk49: dış antrenör (kiracı hoca) paket dersleri ders programında ===== */
+(function(){
+  function uses(ds){
+    if(!xkIsAdmin()||schedFilt.coach) return [];
+    const out=[]; (DB.extPackages||[]).forEach(pk=>{ if(schedFilt.pool&&pk.pool!==schedFilt.pool) return; (pk.uses||[]).forEach(u=>{ if(u.date!==ds) return; const s=timeToMin(u.start); if(s===null) return; out.push({pk,u,s,e:s+(Number(u.hours)||1)*60}); }); });
+    return out;
+  }
+  const _ev=cRentEvts;
+  cRentEvts=function(ds,h){
+    const base=_ev(ds,h);
+    const ex=uses(ds).filter(x=>x.s<(h+1)*60&&x.e>h*60).map(x=>{
+      const first=Math.floor(x.s/60)===h, pk=x.pk, u=x.u;
+      const st='background:#ede9fe;color:#6d28d9;border-left:3px '+(first?'solid':'dashed')+' #7c3aed;'+(first?'':'opacity:.8;');
+      return `<div class="evt" style="${st}" onclick="xkDetail('${escHtml(pk.id)}')">🎓 ${escHtml(pk.name)}<small>${first?xkMin2t(x.s)+'-'+xkMin2t(x.e)+' · '+escHtml(pk.pool)+' · '+(Number(u.lanes)||1)+' kulvar':'devam · '+xkMin2t(x.e)+"'e kadar"} · dış antrenör</small></div>`;
+    }).join('');
+    return base+ex;
+  };
+  const _rows=schedDayRows;
+  schedDayRows=function(ds){
+    const rows=_rows(ds);
+    try{ uses(ds).forEach(x=>rows.push([escHtml(xkMin2t(x.s)+'-'+xkMin2t(x.e)),'Dış antrenör: '+escHtml(x.pk.name),escHtml(x.pk.pool+' / '+(Number(x.u.lanes)||1)+' kulvar'),'']));
+      rows.sort((a,b)=>String(a[0]).localeCompare(String(b[0]))); }catch(e){}
+    return rows;
+  };
+})();
+
 /* ============ INIT ============ */
 boot();
 </script>
