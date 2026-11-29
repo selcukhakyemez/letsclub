@@ -10355,7 +10355,9 @@ function plSlotSubmit(ds,h){
 /* ===== blk47: devam oranı ve "son değerlendirme" gerçek veriden ===== */
 (function(){
   function liveAtt(id){ try{ const s=attFam(id); if(!s||!s.months) return null; const cur=todayStr().slice(0,7); const yms=Object.keys(s.months).filter(m=>m<=cur).sort().slice(-3); let p=0,t=0; yms.forEach(m=>{ p+=s.months[m].p||0; t+=s.months[m].t||0; }); return t?p/t:null; }catch(e){ return null; } }
-  window.attRefresh=function(){ try{ (DB.athletes||[]).forEach(a=>{ const v=liveAtt(a.id); if(v!==null) a.attendance=Math.round(v*100)/100; }); }catch(e){} };
+  window.attRefresh=function(){ try{ const sy=(typeof SB!=='undefined'&&SB&&SB.synced&&Object.keys(SB.synced).length)?SB.synced:null; (DB.athletes||[]).forEach(a=>{ const v=liveAtt(a.id); if(v===null) return; const nv=Math.round(v*100)/100; if(a.attendance===nv) return; a.attendance=nv;
+      /* türetilmiş değer: sunucuya yazılacak bir değişiklik sayılmasın (antrenör/veli yazma yetkisi olmayan sporcu kaydını reddettiriyordu) */
+      if(sy){ const k='athletes|'+a.id; if(k in sy){ try{ const o=JSON.parse(sy[k]); o.attendance=nv; sy[k]=JSON.stringify(o); }catch(e){} } } }); }catch(e){} };
   window.lastEvalOf=function(id){ let d=''; try{ const n=dvNoteOf(id); if(n&&n.at) d=n.at; (DB.records||[]).forEach(r=>{ if(r.athlete===id&&r.date&&r.date>d) d=r.date; }); }catch(e){} return d; };
   const o=render; render=function(){ attRefresh(); return o.apply(this,arguments); };
   renderDevelopment=function(c){
