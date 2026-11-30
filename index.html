@@ -10611,6 +10611,71 @@ function efMine(){
   HUB_TABS.forEach(gr=>{ if(gr.some(x=>x[0]==='ratings')&&!gr.some(x=>x[0]==='effscore')) gr.push(['effscore','Verimlilik']); });
 })();
 
+/* ===== blk52: Gelişim paneli — tek yerden seviye kriterleri, seviye geçişi, süre girişi, değerlendirme ===== */
+let dpMsg={ok:'',err:''};
+function dpPending(a){ return (DB.changeRequests||[]).some(r=>r.type==='athlete_edit'&&r.athlete===a.id&&r.status==='Bekliyor'&&r.payload&&r.payload.level); }
+function devPanel(id){
+  if(!(role==='admin'||role==='coach')||!canViewAthlete(id)) return; const a=DB.athletes.find(x=>x.id===id); if(!a) return; cEnsure();
+  const p=lvProgress(id), pc=p&&p.total?Math.round(p.done/p.total*100):0, note=dvNoteOf(id);
+  const recs=(DB.records||[]).filter(r=>r.athlete===id).slice().sort((x,y)=>String(y.date).localeCompare(String(x.date))||0).slice(0,4);
+  const ev0=(recs[0]&&recs[0].event)||TIME_EVENTS[0];
+  const lv=!p||!p.next?`<div style="color:var(--muted);font-size:13.5px;">Bu seviyede ilerleyecek bir üst seviye yok.</div>`:
+   !p.items.length?`<div style="font-size:13px;color:var(--muted);margin-bottom:8px;">${escHtml(a.level)} seviyesi için kriter tanımlı değil. Yönetici kriterleri Seviye Geçişi sayfasında tanımlayabilir. İsterseniz doğrudan seviye geçişi isteyebilirsiniz.</div>${dpPending(a)?'<div class="note-banner">Seviye geçişi talebi yönetici onayında.</div>':`<button class="btn primary" style="width:100%;" onclick="dpPromoteDirect('${escHtml(id)}')">${role==='admin'?'Seviyeyi yükselt':'Seviye geçişi talep et'} → ${escHtml(p.next)}</button>`}`:
+   `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;"><span style="font-size:13px;color:var(--muted);">${escHtml(a.level)} → ${escHtml(p.next)}</span>${p.complete?'<span class="badge green">Hazır</span>':`<span class="badge amber">%${pc}</span>`}</div>
+    <div class="progress" style="margin:4px 0 8px;"><div style="width:${pc}%"></div></div>
+    ${p.items.map(i=>`<label style="display:flex;gap:10px;align-items:flex-start;padding:7px 0;cursor:pointer;"><input type="checkbox" style="width:20px;height:20px;flex:none;"${p.checks[i.id]?' checked':''} onchange="dpLv('${escHtml(id)}','${escHtml(i.id)}')"><span>${escHtml(i.text)}</span></label>`).join('')}
+    ${p.complete?(dpPending(a)?'<div class="note-banner" style="margin-top:8px;">Seviye geçişi talebi yönetici onayında.</div>':`<button class="btn primary" style="margin-top:8px;width:100%;" onclick="dpPromote('${escHtml(id)}')">${role==='admin'?'Seviyeyi yükselt':'Seviye geçişi talep et'} → ${escHtml(p.next)}</button>`):'<div style="font-size:12.5px;color:var(--muted);margin-top:4px;">Tüm kriterler işaretlenince seviye geçişi talep edebilirsiniz.</div>'}`;
+  openDrawerHtml(`<div class="drawer-head"><h3 style="margin:0;">Gelişim · ${escHtml(a.name)}</h3><button class="close-x" onclick="closeDrawer()" aria-label="Kapat">✕</button></div>
+  <div style="padding:14px 18px 28px;">
+   ${dpMsg.ok?`<div class="note-banner" style="margin-bottom:10px;background:var(--green-light,#dcfce7);">${escHtml(dpMsg.ok)}</div>`:''}${dpMsg.err?`<div class="note-banner" style="margin-bottom:10px;color:#b91c1c;">${escHtml(dpMsg.err)}</div>`:''}
+   <div style="font-size:13px;color:var(--muted);margin-bottom:12px;">${escHtml(a.level||'')} · ${escHtml(groupName(a.group)||'')}</div>
+   <div class="section-title" style="margin-top:0;">Seviye kriterleri</div><div class="card">${lv}</div>
+   <div class="section-title">Yeni süre ekle</div><div class="card">
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+     <div class="field" style="margin:0;"><label for="dp_ev">Mesafe / stil</label><select id="dp_ev">${TIME_EVENTS.map(e=>`<option${e===ev0?' selected':''}>${escHtml(e)}</option>`).join('')}</select></div>
+     <div class="field" style="margin:0;"><label for="dp_time">Süre</label><input id="dp_time" placeholder="34.20 veya 1:19.40" maxlength="9" inputmode="decimal"></div>
+     <div class="field" style="margin:0;"><label for="dp_date">Tarih</label><input type="date" id="dp_date" value="${fbTodayYmd()}" max="${fbTodayYmd()}"></div>
+     <div class="field" style="margin:0;"><label for="dp_type">Tür</label><select id="dp_type">${TIME_TYPES.map(t=>`<option>${escHtml(t)}</option>`).join('')}</select></div></div>
+    <div class="field" style="margin:10px 0 0;"><label for="dp_tnote">Not (isteğe bağlı)</label><input id="dp_tnote" maxlength="100"></div>
+    <button class="btn primary" style="margin-top:10px;width:100%;" onclick="dpTime('${escHtml(id)}')">Süreyi kaydet</button>
+    ${recs.length?`<div style="margin-top:10px;font-size:12.5px;color:var(--muted);">Son kayıtlar</div>${recs.map(r=>`<div style="display:flex;justify-content:space-between;font-size:13.5px;padding:3px 0;"><span>${escHtml(r.event)} · ${escHtml(fmtDate(r.date))}</span><b>${escHtml(fmtTime(r.time))}</b></div>`).join('')}`:''}</div>
+   <div class="section-title">Antrenör değerlendirmesi</div><div class="card">
+    <textarea id="dp_note" rows="4" maxlength="1000" style="width:100%;box-sizing:border-box;" placeholder="Bu sporcunun gelişimi hakkında kısa bir değerlendirme...">${escHtml(note?note.text:'')}</textarea>
+    <div style="font-size:12px;color:var(--muted);margin:4px 0 8px;">${role==='admin'?'Veli ve sporcu':'Veli, sporcu ve yönetici'} görür.${note?' Son: '+escHtml(fmtDate(note.at))+' · '+escHtml(note.by):''}</div>
+    <button class="btn primary" style="width:100%;" onclick="dpNote('${escHtml(id)}')">Değerlendirmeyi kaydet</button></div>
+   <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:16px;">
+    <button class="btn sm" onclick="closeDrawer();dvSel.ath='${escHtml(id)}';route='devreport';render()">Gelişim raporu / yazdır</button>
+    <button class="btn sm" onclick="closeDrawer();tmSel.athlete='${escHtml(id)}';tmSel.event='';route='times';render()">Süre grafikleri</button>
+    <button class="btn sm" onclick="dpMsg={ok:'',err:''};openAthleteFull('${escHtml(id)}')">Sporcu kartı</button></div>
+  </div>`);
+}
+function dpAgain(id,r,ok){ dpMsg=r&&r.ok?{ok,err:''}:{ok:'',err:((r&&r.errors)||['İşlem yapılamadı.']).join(' ')}; devPanel(id); dpMsg={ok:'',err:''}; if(route==='development'||route==='levels'||route==='times') { try{ const y=document.getElementById('drawer').scrollTop; render(); devPanel(id); document.getElementById('drawer').scrollTop=y; }catch(e){} } }
+function dpPromoteDirect(id){
+  const a=DB.athletes.find(x=>x.id===id), p=lvProgress(id); if(!a||!p||!p.next||p.items.length) return dpAgain(id,{ok:false,errors:['Bu işlem yapılamaz.']});
+  if(role==='admin'){ if(!confirm(a.name+' sporcusunun seviyesi '+p.next+' yapılsın mı?')) return; const r=applyAthleteEdit(id,{level:p.next},{role:'admin',id:''}); return dpAgain(id,r,'Sporcunun seviyesi yükseltildi.'); }
+  if(role!=='coach') return;
+  DB.changeRequests=DB.changeRequests||[];
+  if(DB.changeRequests.some(r=>r.type==='athlete_edit'&&r.athlete===id&&r.status==='Bekliyor')) return dpAgain(id,{ok:false,errors:['Bu sporcu için bekleyen bir talep zaten var.']});
+  DB.changeRequests.push({id:'cr'+Date.now()+Math.floor(Math.random()*1000),type:'athlete_edit',athlete:id,payload:{level:p.next},extra:null,by:{role:'coach',id:DB.currentUser.coachId},status:'Bekliyor',createdAt:fbTodayYmd(),decidedAt:null,reason:''});
+  save(); dpAgain(id,{ok:true},'Seviye geçişi talebi yöneticiye gönderildi.');
+}
+function dpLv(id,k){ const r=lvToggle(id,k); const y=(document.getElementById('drawer')||{}).scrollTop||0; dpMsg=r.ok?{ok:'',err:''}:{ok:'',err:r.errors.join(' ')}; devPanel(id); dpMsg={ok:'',err:''}; document.getElementById('drawer').scrollTop=y; }
+function dpPromote(id){ const r=lvPromote(id); dpAgain(id,r,r.requested?'Seviye geçişi talebi yöneticiye gönderildi.':'Sporcunun seviyesi yükseltildi.'); }
+function dpTime(id){ const r=recAdd({athlete:id,event:($('#dp_ev')||{}).value,time:($('#dp_time')||{}).value,date:($('#dp_date')||{}).value,type:($('#dp_type')||{}).value,note:($('#dp_tnote')||{}).value});
+  dpAgain(id,r,r.ok?(r.pb?(r.prev===null?'Süre kaydedildi. İlk kayıt, kişisel rekor olarak işlendi.':'Yeni kişisel rekor! Önceki en iyi: '+fmtTime(r.prev)):'Süre kaydedildi.'):''); }
+function dpNote(id){ const r=dvSaveNote(id,($('#dp_note')||{}).value); dpAgain(id,r,'Değerlendirme kaydedildi.'); }
+const openAthleteFull=function(id){ return _oaFull(id); };
+let _oaFull=null;
+(function(){
+  _oaFull=openAthlete;
+  /* Gelişim sayfası: satıra basınca doğrudan gelişim paneli */
+  const _rd=renderDevelopment;
+  renderDevelopment=function(c){ _rd(c); try{ if(!(role==='admin'||role==='coach')) return; c.querySelectorAll('tr.rowlink').forEach(tr=>{ const m=(tr.getAttribute('onclick')||'').match(/openAthlete\('([^']+)'\)/); if(m){ tr.setAttribute('onclick',`devPanel('${m[1]}')`); const l=tr.querySelector('td.btn'); if(l) l.textContent='Gelişim gir →'; } }); }catch(e){ console.error(e); } };
+  /* Sporcu kartındaki "Gelişim raporu" düğmesi artık gelişim panelini açar */
+  const _oa2=openAthlete; openAthlete=function(id){ _oa2(id); try{ if(!(role==='admin'||role==='coach')) return; const d=$('#drawer'); const b=Array.from(d.querySelectorAll('.drawer-head .btn')).find(x=>x.textContent==='Gelişim raporu'); if(b){ b.textContent='Gelişim'; b.className='btn sm primary'; b.onclick=()=>devPanel(id); } }catch(e){ console.error(e); } };
+  _oaFull=_oa2;
+})();
+
 /* ============ INIT ============ */
 boot();
 </script>
