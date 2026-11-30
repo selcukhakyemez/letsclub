@@ -10483,11 +10483,11 @@ function renderPlCancels(c){
 /* ===== blk51: ANTRENÖR VERİMLİLİK PUANI ===== */
 TITLES.effscore='Verimlilik Puanı'; HUB_DESC.effscore='Hoca verimlilik puanı (yalnızca yönetici)';
 ['levelLog','effScores','effConfig'].forEach(k=>{ if(C_COLLS.indexOf(k)<0) C_COLLS.push(k); if(!SB_SPECS.some(s=>s.c===k)) SB_SPECS.push({c:k,t:'arr'}); if(typeof AU_COLL==='object') AU_COLL[k]=k==='levelLog'?'Seviye geçiş kaydı':k==='effScores'?'Verimlilik puanı':'Verimlilik ayarı'; });
-const EF_DEF={load:33,rel:17,att:12,pres:13,rate:15,grow:10};
+const EF_DEF={load:35,rel:20,att:15,pres:10,rate:10,grow:10}, EF_OLD={load:33,rel:17,att:12,pres:13,rate:15,grow:10};
 const EF_LBL={load:'Ders yükü',rel:'Güvenilirlik',att:'Yoklama disiplini',pres:'Sporcu devamı',rate:'Veli/sporcu puanı',grow:'Gelişim'};
 const efReal=()=>role==='admin'&&!window.__asst&&!window.__accView&&!(typeof isAccReal==='function'&&isAccReal());
 function efEns(){ DB.levelLog=DB.levelLog||[]; DB.effScores=DB.effScores||[]; DB.effConfig=DB.effConfig||[]; }
-function efCfg(){ efEns(); const r=DB.effConfig.find(x=>x.id==='cfg')||{}; const w=Object.assign({},EF_DEF,r.w||{}); return {w,tgt:r.tgt||{}}; }
+function efCfg(){ efEns(); const r=DB.effConfig.find(x=>x.id==='cfg')||{}; const old=r.w&&Object.keys(EF_OLD).every(k=>Number(r.w[k])===EF_OLD[k]); const w=Object.assign({},EF_DEF,old?{}:(r.w||{})); return {w,tgt:r.tgt||{}}; }
 const efAdd=(ds,n)=>fbAddDays(ds,n);
 function efDays(from,to){ const o=[]; for(let d=from;d<=to;d=efAdd(d,1)) o.push(d); return o; }
 function efSessions(from,to){
