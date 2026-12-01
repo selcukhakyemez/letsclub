@@ -7510,9 +7510,9 @@ coachPayFor=function(cid,ym,pool){
   const bump=(pn,k,n)=>{ if(per[pn]) per[pn][k]+=n; }; const hxN={}, hxA={};
   DB.groups.forEach(g=>{ monthDays(ym).forEach(ds=>{ if(!groupOnDay(g,ds)||gCancelled(g,ds)) return; const pn=gPoolOn(g,ds);
     if(mergeSkip(g,ds)) return;
-    if(effCoach(g,ds)===cid&&!cLeaveNoSub(g,ds,cid)) bump(pn,g.branch==='Sutopu'?'sutCount':(gIsTeam(g)?'teamCount':'groupCount'),1);
-    else if(g.assistant===cid) bump(pn,'asstCount',1);
-    if(effCoach(g,ds)!==cid&&(DB.dayHelpers||[]).some(h=>h.group===g.id&&h.date===ds&&h.coach===cid)){ const mc=effCoach(g,ds); hxN[pn]=(hxN[pn]||0)+1; hxA[pn]=(hxA[pn]||0)+(g.branch==='Sutopu'?rateOf(mc,'groupSut',pn):(gIsTeam(g)?(rateOf(mc,'team',pn)||TEAM_SESSION_FEE):rateOf(mc,'group',pn))); } }); });
+    if(effCoach(g,ds)===cid&&!cLeaveNoSub(g,ds,cid)){ if(pxGate(g,ds,cid,'main')) bump(pn,g.branch==='Sutopu'?'sutCount':(gIsTeam(g)?'teamCount':'groupCount'),1); }
+    else if(g.assistant===cid){ if(pxGate(g,ds,cid,'asst')) bump(pn,'asstCount',1); }
+    if(effCoach(g,ds)!==cid&&(DB.dayHelpers||[]).some(h=>h.group===g.id&&h.date===ds&&h.coach===cid)&&pxGate(g,ds,cid,'helper')){ const mc=effCoach(g,ds); hxN[pn]=(hxN[pn]||0)+1; hxA[pn]=(hxA[pn]||0)+(g.branch==='Sutopu'?rateOf(mc,'groupSut',pn):(gIsTeam(g)?(rateOf(mc,'team',pn)||TEAM_SESSION_FEE):rateOf(mc,'group',pn))); } }); });
   const sess={}; (DB.privateLessons||[]).filter(p=>!p._stub&&p.coach===cid&&p.status==='Onaylandı'&&ymOf(p.date)===ym).forEach(p=>{ const k=p.sid||p.id; (sess[k]=sess[k]||{pool:lessonPool(p),n:0}).n++; });
   Object.values(sess).forEach(s=>{ bump(s.pool,s.n>=3?'private3Count':s.n===2?'private2Count':'privateCount',1); });
   (DB.extraSessions||[]).filter(x=>x.coach===cid&&ymOf(x.date)===ym).forEach(x=>bump(x.pool,'otherCount',x.count));
@@ -10723,6 +10723,119 @@ function dpEvSave(id){
     }catch(e){ console.error(e); }
   };
 })();
+
+/* ============ PUANTAJ: yapılan ders / yoklama (3 gün) kuralı ============ */
+if(C_COLLS.indexOf('payExc')<0) C_COLLS.push('payExc');
+if(!SB_SPECS.some(s=>s.c==='payExc')) SB_SPECS.push({c:'payExc',t:'arr'});
+if(typeof AU_COLL==='object') AU_COLL.payExc='Puantaj istisnası';
+const PAY_GRACE=3;
+var pxGateFn=null;
+function pxGate(g,ds,cid,kind){ return pxGateFn?pxGateFn(g,ds,cid,kind):true; }
+function pxKey(gid,ds,cid){ return gid+'|'+ds+'|'+cid; }
+function pxDay(iso){ const d=new Date(iso); return isNaN(d.getTime())?'':ymd(d); }
+function pxGroupIds(g,ds){ const m=(typeof mergeOf==='function')?mergeOf(g,ds):null; return m&&m.groups&&m.groups.length?m.groups:[g.id]; }
+/* doğal durum: future | ok | late | pending | lost */
+function pxNatural(g,ds){
+  const t=todayStr(); if(ds>t) return 'future';
+  const dl=fbAddDays(ds,PAY_GRACE); let has=false, onTime=false;
+  pxGroupIds(g,ds).forEach(id=>{ const k=id+'|'+ds, rec=(DB.attendanceLog||{})[k]; if(!rec||!Object.keys(rec).length) return; has=true;
+    const by=((((DB.attMeta||{})[k])||{}).by)||{}; const ats=Object.keys(by).map(x=>pxDay((by[x]||{}).at)).filter(Boolean).sort();
+    if(!ats.length||ats[0]<=dl) onTime=true; });
+  if(has) return onTime?'ok':'late';
+  return t<=dl?'pending':'lost';
+}
+function pxHasRec(g,ds){ return pxGroupIds(g,ds).some(id=>{ const r=(DB.attendanceLog||{})[id+'|'+ds]; return r&&Object.keys(r).length; }); }
+function pxExc(gid,ds,cid){ const k=pxKey(gid,ds,cid); return (DB.payExc||[]).find(x=>x.key===k)||null; }
+/* hakediş: yalnızca yapılmış (ve yoklaması zamanında alınmış) dersler */
+function pxEarned(cid,ym){
+  const t=todayStr(), L={pend:[],late:[],lost:[],exc:[]};
+  const _pl=DB.privateLessons,_ex=DB.extraSessions;
+  try{
+    pxGateFn=function(g,ds,c,kind){
+      if(ds>t) return false;
+      if(kind!=='main') return pxHasRec(g,ds);
+      const s=pxNatural(g,ds); if(s==='ok') return true; if(s==='future') return false;
+      const it={gid:g.id,gn:g.name,pool:gPoolOn(g,ds),ds,cid:c};
+      if(s==='pending'){ L.pend.push(it); return false; }
+      const ex=pxExc(g.id,ds,c); if(ex){ L.exc.push(Object.assign({},it,{id:ex.id,was:s})); return true; }
+      (s==='late'?L.late:L.lost).push(it); return false; };
+    DB.privateLessons=(_pl||[]).filter(p=>p.date<=t); DB.extraSessions=(_ex||[]).filter(x=>x.date<=t);
+    const pay=coachPayFor(cid,ym); return {pay,L};
+  } finally{ pxGateFn=null; DB.privateLessons=_pl; DB.extraSessions=_ex; }
+}
+coachPayToDate=function(cid,ym){ return pxEarned(cid,ym).pay; };
+function pxPay(gid,ds,cid){
+  if(role!=='admin') return; DB.payExc=DB.payExc||[];
+  if(!pxExc(gid,ds,cid)) DB.payExc.push({id:cUid('px'),key:pxKey(gid,ds,cid),group:gid,date:ds,coach:cid,at:todayStr()});
+  save(); renderPayroll($('#content'));
+}
+function pxUndo(id){ if(role!=='admin') return; DB.payExc=(DB.payExc||[]).filter(x=>x.id!==id); save(); renderPayroll($('#content')); }
+prRow=function(cid,ym,pool){
+  const days=monthDays(ym), plan=coachPayFor(cid,ym,pool||undefined), E=pxEarned(cid,ym), P=pool||'';
+  const pay=pool?coachPayFor_pool(E.pay,pool):E.pay; const f=a=>P?a.filter(x=>x.pool===P):a;
+  let given=0,covered=0;
+  DB.groups.forEach(g=>{ if(pool&&g.pool!==pool) return; days.forEach(ds=>{ if(!groupOnDay(g,ds)||ds>todayStr()||gCancelled(g,ds)) return; const e=effCoach(g,ds); if(e===g.coach) return; if(e===cid) given++; else if(g.coach===cid) covered++; }); });
+  let leaveDays=0; (DB.coachLeaves||[]).filter(l=>l.coach===cid&&l.status==='Onaylandı').forEach(l=>{ days.forEach(ds=>{ if(ds>=l.from&&ds<=l.to) leaveDays++; }); });
+  return {cid,name:coachName(cid),pay,plan,given,covered,leaveDays,pend:f(E.L.pend),late:f(E.L.late),lost:f(E.L.lost),exc:f(E.L.exc)};
+};
+function coachPayFor_pool(pay,pool){ const x=pay.byPool[pool]||{groupCount:0,asstCount:0,privateCount:0,otherCount:0,groupAmt:0,asstAmt:0,privateAmt:0,otherAmt:0,total:0};
+  return Object.assign({},pay,{groupCount:x.groupCount,asstCount:x.asstCount,privateCount:x.privateCount,otherCount:x.otherCount,groupAmt:x.groupAmt,asstAmt:x.asstAmt,privateAmt:x.privateAmt,otherAmt:x.otherAmt,total:x.total,byPool:{[pool]:x}}); }
+prData=function(ym,pool){
+  if(role!=='admin'||!okYm(ym)) return null;
+  const any=p=>p.total>0||p.groupCount+p.privateCount+p.otherCount+(p.asstCount||0)>0;
+  const rows=DB.coaches.map(c=>prRow(c.id,ym,pool)).filter(r=>any(r.pay)||any(r.plan)||r.leaveDays>0||r.lost.length+r.late.length+r.pend.length>0);
+  return {ym,rows,total:r2(rows.reduce((s,r)=>s+r.pay.total,0)),planTotal:r2(rows.reduce((s,r)=>s+r.plan.total,0))};
+};
+function pxCnt(r,k){ return (r.pay[k]||0)+' / '+(r.plan[k]||0); }
+function pxItems(r){ const d=x=>x.ds.split('-').reverse().join('.');
+  const row=(x,tag,btn)=>`<div style="font-size:12px;padding:2px 0;">${tag} ${d(x)} · ${escHtml(x.gn)}${btn}</div>`;
+  return r.pend.map(x=>row(x,'⏳','<span style="color:var(--muted)"> — yoklama bekleniyor (son gün '+fbAddDays(x.ds,PAY_GRACE).split('-').reverse().join('.')+')</span>')).join('')
+   +r.late.map(x=>row(x,'⚠️',' <span style="color:var(--muted)">— yoklama geç alındı</span> <button class="btn sm" onclick="pxPay(\''+x.gid+'\',\''+x.ds+'\',\''+x.cid+'\')">Yine de öde</button>')).join('')
+   +r.lost.map(x=>row(x,'❌',' <span style="color:var(--muted)">— yoklama alınmadı, hakediş düştü</span> <button class="btn sm" onclick="pxPay(\''+x.gid+'\',\''+x.ds+'\',\''+x.cid+'\')">Yine de öde</button>')).join('')
+   +r.exc.map(x=>row(x,'✅',' <span style="color:var(--muted)">— yönetici onayıyla ödenecek</span> <button class="btn sm" onclick="pxUndo(\''+x.id+'\')">Geri al</button>')).join(''); }
+function pxPlain(r){ const d=x=>x.ds.split('-').reverse().join('.'); return r.pend.map(x=>'⏳ '+d(x)+' '+escHtml(x.gn)+' (yoklama bekleniyor)').concat(r.late.map(x=>'⚠️ '+d(x)+' '+escHtml(x.gn)+' (yoklama geç alındı, ödenmeyecek)'),r.lost.map(x=>'❌ '+d(x)+' '+escHtml(x.gn)+' (yoklama alınmadı, düştü)'),r.exc.map(x=>'✅ '+d(x)+' '+escHtml(x.gn)+' (yönetici onayıyla ödenecek)')); }
+prDetailHtml=function(r,ym){
+  const p=r.pay, q=r.plan; const pools=Object.keys(q.byPool).filter(k=>{const x=q.byPool[k];return x.groupCount+x.privateCount+x.otherCount+(x.asstCount||0)>0;});
+  const c=(k,n,a)=>{ const e=(p.byPool[k]||{})[n]||0, pl=(q.byPool[k]||{})[n]||0; return e+' / '+pl+' → '+money((p.byPool[k]||{})[a]||0); };
+  const pl=pxPlain(r);
+  return `<h3 class="ps-h">${escHtml(r.name)}</h3>`+psTable(['Havuz','Grup dersi (yapılan/planlanan)','Yardımcı','Özel ders','Diğer','Hakediş','Ay sonu planı'],pools.map(k=>[escHtml(k),c(k,'groupCount','groupAmt'),c(k,'asstCount','asstAmt'),c(k,'privateCount','privateAmt'),c(k,'otherCount','otherAmt'),'<b>'+money((p.byPool[k]||{}).total||0)+'</b>',money(q.byPool[k].total)]))
+   +`<p style="font-size:12.5px;margin:4px 0;">Hakediş (şimdiye kadar): <b>${money(p.total)}</b> · Ay sonu planı: ${money(q.total)} · İzin günü: ${r.leaveDays} · Yerine girdiği ders: ${r.given} · İzinde yerine girilen ders: ${r.covered}</p>`
+   +(pl.length?`<p style="font-size:12px;margin:4px 0;">${pl.join('<br>')}</p>`:'');
+};
+prPrint=function(cid){
+  const d=prData(prSel.ym,prSel.pool); if(!d) return;
+  const rows=cid?d.rows.filter(r=>r.cid===cid):d.rows;
+  const body=psTable(['Antrenör','Grup','Yardımcı','Özel','Diğer','Yerine girdi','İzin günü','Hakediş','Ay sonu planı'],rows.map(r=>[escHtml(r.name),pxCnt(r,'groupCount'),pxCnt(r,'asstCount'),pxCnt(r,'privateCount'),pxCnt(r,'otherCount'),String(r.given),String(r.leaveDays),'<b>'+money(r.pay.total)+'</b>',money(r.plan.total)]))
+    +(cid?'':`<p><b>Genel toplam (hakediş): ${money(d.total)}</b> · Ay sonu planı: ${money(d.planTotal)}</p>`)+rows.map(r=>prDetailHtml(r,d.ym)).join('')
+    +`<p style="font-size:12px;">Sayılar “yapılan / planlanan” şeklindedir. Dersten sonra 3 gün içinde yoklaması alınmayan grup dersleri hakedişe yazılmaz.</p>`
+    +`<p style="margin-top:28px;font-size:12px;">Antrenör imzası: ______________________ &nbsp;&nbsp; Yönetici imzası: ______________________</p>`;
+  printSheet('Antrenör Puantaj Özeti — '+d.ym+(prSel.pool?' — '+prSel.pool:''),body);
+};
+prCsv=function(){
+  const d=prData(prSel.ym,prSel.pool); if(!d) return; const q=s=>'"'+String(s).replace(/"/g,'""')+'"';
+  fcDownload('puantaj-'+d.ym+'.csv','text/csv;charset=utf-8','﻿'+['Antrenör;Grup (yapılan);Grup (planlanan);Yardımcı (yapılan);Yardımcı (planlanan);Özel (yapılan);Özel (planlanan);Diğer (yapılan);Diğer (planlanan);Yerine girdiği;İzin günü;Düşen/bekleyen ders;Hakediş;Ay sonu planı'].concat(d.rows.map(r=>[r.name,r.pay.groupCount,r.plan.groupCount,r.pay.asstCount||0,r.plan.asstCount||0,r.pay.privateCount,r.plan.privateCount,r.pay.otherCount,r.plan.otherCount,r.given,r.leaveDays,r.lost.length+r.late.length+r.pend.length,r.pay.total,r.plan.total].map(q).join(';'))).join('\n'));
+};
+renderPayroll=function(c){
+  if(role!=='admin'){ c.innerHTML='<div class="card"><div class="empty">Bu sayfaya erişim yetkiniz yok.</div></div>'; return; }
+  if(!prSel.ym) prSel.ym=todayStr().slice(0,7);
+  const d=prData(prSel.ym,prSel.pool);
+  c.innerHTML=`<div class="card" style="margin-bottom:16px;display:flex;gap:14px;flex-wrap:wrap;align-items:flex-end;">
+   <div class="field" style="margin:0;"><label for="pr_ym">Ay</label><input type="month" id="pr_ym" value="${prSel.ym}" onchange="prSel.ym=this.value;renderPayroll($('#content'))"></div>
+   <div class="field" style="margin:0;"><label for="pr_pool">Havuz</label><select id="pr_pool" onchange="prSel.pool=this.value;renderPayroll($('#content'))"><option value="">Tüm havuzlar</option>${cOpt(DB.pools.map(p=>[p.name,p.name]),prSel.pool)}</select></div>
+   ${d?'<button class="btn primary" onclick="prPrint()">Yazdır / PDF</button><button class="btn" onclick="prCsv()">CSV indir</button>':''}</div>
+  ${d?`<div class="card" style="padding:0;overflow-x:auto;"><table><thead><tr><th>Antrenör</th><th>Grup dersi<br><small>yapılan / planlanan</small></th><th>Yardımcı</th><th>Özel ders</th><th>Diğer</th><th>Yerine girdi</th><th>İzin günü</th><th>Hakediş<br><small>şimdiye kadar</small></th><th>Ay sonu planı</th><th></th></tr></thead><tbody>
+   ${d.rows.map(r=>{ const it=pxItems(r); const n=r.pend.length+r.late.length+r.lost.length; return `<tr><td><b>${escHtml(r.name)}</b></td><td>${pxCnt(r,'groupCount')}</td><td>${pxCnt(r,'asstCount')}</td><td>${pxCnt(r,'privateCount')}</td><td>${pxCnt(r,'otherCount')}</td><td>${r.given}</td><td>${r.leaveDays}</td><td><b>${money(r.pay.total)}</b></td><td style="color:var(--muted);">${money(r.plan.total)}</td><td><button class="btn sm" onclick="prPrint('${r.cid}')">Yazdır</button></td></tr>`
+      +(it?`<tr><td colspan="10" style="background:var(--bg2,transparent);padding:4px 14px 10px;"><details${r.late.length+r.lost.length?' open':''}><summary style="font-size:12.5px;cursor:pointer;">Yoklama durumu: ${r.pend.length?'⏳ '+r.pend.length+' bekleyen · ':''}${r.late.length+r.lost.length?'❌ '+(r.late.length+r.lost.length)+' düşen · ':''}${r.exc.length?'✅ '+r.exc.length+' onaylı':''}</summary>${it}</details></td></tr>`:''); }).join('')||'<tr><td colspan="10"><div class="empty">Bu ay kayıt yok</div></td></tr>'}
+   <tr style="font-weight:700;"><td>Toplam</td><td colspan="6"></td><td>${money(d.total)}</td><td>${money(d.planTotal)}</td><td></td></tr></tbody></table></div>
+  <div class="note-banner" style="margin-top:14px;">Hakediş, yapılmış dersler için hesaplanır: grup dersi, dersten sonra <b>3 gün içinde yoklaması alınmışsa</b> yazılır (yoklama alınmazsa hakediş düşer; “Yine de öde” ile yönetici istisna tanıyabilir). Özel ders ve ek antrenman, tarihi geldikçe yazılır. “Ay sonu planı” ayın tüm derslerinin tutarıdır; iptal edilen dersler ve izinde yerine kimse atanmayan dersler ikisine de girmez. Bordro yerine geçmez, ön hesaptır.</div>`:'<div class="card"><div class="empty">Geçerli bir ay seçin</div></div>'}`;
+};
+const _cpCoachCard54=cpCoachCard;
+cpCoachCard=function(cid,title){
+  const html=_cpCoachCard54(cid,title); let E; try{ E=pxEarned(cid,ymOf(todayStr())); }catch(e){ return html; }
+  const n=E.L.pend.length, m=E.L.late.length+E.L.lost.length; if(!n&&!m) return html;
+  const note=`<div class="card" style="margin:-8px 0 16px;font-size:12.5px;">${n?'⏳ <b>'+n+'</b> dersin yoklaması bekleniyor (dersten sonra 3 gün içinde alınmalı). ':''}${m?'❌ <b>'+m+'</b> dersin yoklaması zamanında alınmadığı için hakedişe yazılmadı. ':''}<span style="color:var(--muted);">Yoklama Alma sayfasından alabilirsiniz.</span></div>`;
+  return html+note;
+};
 
 /* ============ INIT ============ */
 boot();
