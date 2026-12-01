@@ -6647,7 +6647,7 @@ renderNav=function(){
 })();
 
 /* ---- Özel ders iptali: neden seçilir; iptal/reddedilenler ayrı bölümde ---- */
-const PL_CANCEL_REASONS=['Sporcu hasta','Özel neden (sporcu/veli)','Antrenör mazereti','Hava / havuz kapalı','Yanlış girilmiş kayıt','Diğer'];
+const PL_CANCEL_REASONS=['Sporcu hasta','Özel neden (sporcu/veli)','Antrenör mazereti','Antrenör sağlık nedeni','Hava / havuz kapalı','Yanlış girilmiş kayıt','Diğer'];
 function plCancel(id){
   const p=(DB.privateLessons||[]).find(x=>x.id===id);
   if(!p||!canCancelPL(p)) return;
