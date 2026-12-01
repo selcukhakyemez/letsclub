@@ -838,11 +838,7 @@ function openAthleteBase(id){
         <b>${g?g.name:'-'}</b><div style="font-size:12.5px;color:var(--muted);margin-top:4px;">${g?`${gSchedText(g)} · ${g.pool}`:''}</div></div>
         ${athAttHtml(a)}`;
     } else if(tab==='gelisim'){
-      const evalRows=[['Teknik',3,4],['Dayanıklılık',2,4],['Koordinasyon',3,4],['Sürat',2,3],['Disiplin',4,5]];
-      body.innerHTML=`<div class="section-title" style="margin-top:16px;">Değerlendirme (1-5)</div>
-      <table><thead><tr><th>Kriter</th><th>Önceki</th><th>Yeni</th></tr></thead><tbody>
-      ${evalRows.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td><td><b>${r[2]}</b> <span style="color:var(--green);">▲</span></td></tr>`).join('')}
-      </tbody></table>
+      body.innerHTML=`${evTabHtml(a)}
       <div class="section-title">Derece Gelişimi</div>
       ${recs.length? recordsChart(recs) : '<div class="empty">Kayıtlı derece yok</div>'}`;
     } else if(tab==='odeme'){
@@ -10518,7 +10514,7 @@ function efCalcAll(to,fastDays,slowDays){
   const active=Object.keys(res).filter(id=>res[id].hours>0), nd=fastDays;
   const avgH=active.length?active.reduce((a,id)=>a+res[id].hours,0)/active.length:0;
   const rows=lrAdminRows(), isl=(DB.levelLog||[]);
-  const hasLog=isl.some(x=>!x.base), hasRec=(DB.records||[]).length>0;
+  const hasLog=isl.some(x=>!x.base), hasRec=(DB.records||[]).length>0; const hasEv=(DB.athEvals||[]).length>0;
   const out={};
   (DB.coaches||[]).forEach(cx=>{ const id=cx.id, r=res[id]||{hours:0,planned:0,att:{d:0,t:0},pres:{p:0,t:0},inc:0}; const c={};
     const wk=cfg.tgt[id]>0?Number(cfg.tgt[id]):0; const target=wk>0?wk*nd/7:avgH;
@@ -10528,9 +10524,10 @@ function efCalcAll(to,fastDays,slowDays){
     c.pres=r.pres.t>0?{v:r.pres.p/r.pres.t*100,raw:r.pres.p+'/'+r.pres.t}:null;
     const rr=rows.filter(x=>x.coach===id&&x.date>=sFrom&&x.date<=to&&Number(x.stars)>0); c.rate=rr.length>=3?{v:lrAvg(rr)/5*100,raw:lrFmt(lrAvg(rr))+' ★ ('+rr.length+')'}:null;
     const ath=DB.athletes.filter(a=>a.coach===id&&a.status==='active');
-    if(ath.length>=5&&(hasLog||hasRec)){ const parts=[]; const ids=new Set(ath.map(a=>a.id));
-      if(hasLog){ const up=isl.filter(x=>!x.base&&x.up&&x.coach===id&&x.at>=sFrom&&x.at<=to).length; parts.push({w:.6,v:Math.min(100,up/ath.length/0.15*100),raw:up+' geçiş'}); }
-      if(hasRec){ let imp=0; const rec=DB.records.filter(x=>ids.has(x.athlete)); rec.filter(x=>x.date>=sFrom&&x.date<=to).forEach(x=>{ const tm=parseFloat(x.time); if(!(tm>0)) return; if(rec.some(y=>y.athlete===x.athlete&&y.event===x.event&&y.date<x.date&&parseFloat(y.time)>tm)) imp++; }); parts.push({w:.4,v:Math.min(100,imp/ath.length/0.3*100),raw:imp+' iyileşme'}); }
+    if(ath.length>=5&&(hasLog||hasRec||hasEv)){ const parts=[]; const ids=new Set(ath.map(a=>a.id));
+      if(hasLog){ const up=isl.filter(x=>!x.base&&x.up&&x.coach===id&&x.at>=sFrom&&x.at<=to).length; parts.push({w:.4,v:Math.min(100,up/ath.length/0.15*100),raw:up+' geçiş'}); }
+      if(hasEv){ const done=new Set((DB.athEvals||[]).filter(x=>x.by===id&&x.date>=sFrom&&x.date<=to&&ids.has(x.athlete)).map(x=>x.athlete)).size; parts.push({w:.3,v:Math.min(100,done/ath.length/0.8*100),raw:done+'/'+ath.length+' değerlendirme'}); }
+      if(hasRec){ let imp=0; const rec=DB.records.filter(x=>ids.has(x.athlete)); rec.filter(x=>x.date>=sFrom&&x.date<=to).forEach(x=>{ const tm=parseFloat(x.time); if(!(tm>0)) return; if(rec.some(y=>y.athlete===x.athlete&&y.event===x.event&&y.date<x.date&&parseFloat(y.time)>tm)) imp++; }); parts.push({w:.3,v:Math.min(100,imp/ath.length/0.3*100),raw:imp+' iyileşme'}); }
       const sw=parts.reduce((a,p)=>a+p.w,0); c.grow={v:parts.reduce((a,p)=>a+p.v*p.w,0)/sw,raw:parts.map(p=>p.raw).join(' · ')}; } else c.grow=null;
     let tw=0,ts=0; Object.keys(EF_DEF).forEach(k=>{ if(c[k]){ const w=Number(cfg.w[k])||0; tw+=w; ts+=c[k].v*w; } });
     out[id]={c,total:(c.load&&tw>0)?Math.round(ts/tw):null};
@@ -10682,6 +10679,49 @@ let _oaFull=null;
   /* Sporcu kartındaki "Gelişim raporu" düğmesi artık gelişim panelini açar */
   const _oa2=openAthlete; openAthlete=function(id){ _oa2(id); try{ if(!(role==='admin'||role==='coach')) return; const d=$('#drawer'); const b=Array.from(d.querySelectorAll('.drawer-head .btn')).find(x=>x.textContent==='Gelişim raporu'); if(b){ b.textContent='Gelişim'; b.className='btn sm primary'; b.onclick=()=>devPanel(id); } }catch(e){ console.error(e); } };
   _oaFull=_oa2;
+})();
+
+/* ===== blk53: Sporcu değerlendirmesi (1-5) — hoca girer, kart/rapor gösterir, verimlilik puanına yansır ===== */
+['athEvals'].forEach(k=>{ if(C_COLLS.indexOf(k)<0) C_COLLS.push(k); if(!SB_SPECS.some(s=>s.c===k)) SB_SPECS.push({c:k,t:'arr'}); if(typeof AU_COLL==='object') AU_COLL[k]='Sporcu değerlendirmesi'; });
+if(SB_WRITE.coach.indexOf('athEvals')<0) SB_WRITE.coach.push('athEvals');
+const EV_CRIT=[['teknik','Teknik'],['dayaniklilik','Dayanıklılık'],['koordinasyon','Koordinasyon'],['surat','Sürat'],['disiplin','Disiplin']];
+function evList(id){ cEnsure(); return (DB.athEvals||[]).filter(x=>x.athlete===id&&x.scores).slice().sort((a,b)=>String(a.date).localeCompare(String(b.date))); }
+function evTabHtml(a){
+  const L=evList(a.id), cur=L[L.length-1], prev=L.length>1?L[L.length-2]:null;
+  const can=(role==='admin'||role==='coach')&&canViewAthlete(a.id);
+  if(!cur) return `<div class="section-title" style="margin-top:16px;">Değerlendirme (1-5)</div><div class="empty">Henüz değerlendirme girilmedi.${can?' Üstteki "Gelişim" düğmesinden girebilirsiniz.':''}</div>`;
+  return `<div class="section-title" style="margin-top:16px;">Değerlendirme (1-5)</div>
+   <div style="font-size:12.5px;color:var(--muted);margin-bottom:6px;">Son değerlendirme: ${escHtml(fmtDate(cur.date))}${cur.byName?' · '+escHtml(cur.byName):''}${prev?' · önceki: '+escHtml(fmtDate(prev.date)):''}</div>
+   <table><thead><tr><th>Kriter</th><th>Önceki</th><th>Yeni</th></tr></thead><tbody>
+   ${EV_CRIT.map(c=>{ const n=Number(cur.scores[c[0]]), p=prev?Number(prev.scores[c[0]]):null; const ar=p===null||isNaN(p)?'':n>p?' <span style="color:var(--green);">▲</span>':n<p?' <span style="color:var(--red);">▼</span>':' <span style="color:var(--muted);">=</span>'; return `<tr><td>${c[1]}</td><td>${p===null||isNaN(p)?'—':p}</td><td><b>${isNaN(n)?'—':n}</b>${ar}</td></tr>`; }).join('')}
+   </tbody></table>`;
+}
+let evDraft={};
+function dpEvSet(k,v){ evDraft[k]=v; document.querySelectorAll('[data-evk="'+k+'"]').forEach(b=>{ const on=Number(b.dataset.evv)===v; b.className='btn sm'+(on?' primary':''); }); }
+function dpEvSave(id){
+  if(!(role==='admin'||role==='coach')||!canViewAthlete(id)) return dpAgain(id,{ok:false,errors:['Bu işlem için yetkiniz yok.']});
+  if(window.__asst) return dpAgain(id,{ok:false,errors:['Yardımcı yönetici değerlendirme giremez.']});
+  const miss=EV_CRIT.filter(c=>!(evDraft[c[0]]>=1&&evDraft[c[0]]<=5)); if(miss.length) return dpAgain(id,{ok:false,errors:['Tüm kriterleri 1-5 arası puanlayın ('+miss.map(c=>c[1]).join(', ')+').']});
+  cEnsure(); const date=todayStr(), rid='ev_'+id+'_'+date, by=role==='admin'?'admin':DB.currentUser.coachId, byName=role==='admin'?'Yönetim':coachName(by);
+  const scores={}; EV_CRIT.forEach(c=>{ scores[c[0]]=evDraft[c[0]]; });
+  const old=DB.athEvals.find(x=>x.id===rid);
+  if(old){ if(old.by!==by&&role!=='admin') return dpAgain(id,{ok:false,errors:['Bugün bu sporcu için başka bir antrenör değerlendirme girmiş.']}); old.scores=scores; old.by=by; old.byName=byName; }
+  else DB.athEvals.push({id:rid,athlete:id,date,by,byName,scores});
+  save(); evDraft={}; dpAgain(id,{ok:true},'Değerlendirme kaydedildi.');
+}
+(function(){
+  const _dp=devPanel;
+  devPanel=function(id){
+    const keep=evDraft; _dp(id); evDraft=keep;
+    try{ const a=DB.athletes.find(x=>x.id===id); if(!a||!(role==='admin'||role==='coach')) return; cEnsure(); const L=evList(id), cur=L[L.length-1];
+      if(!Object.keys(evDraft).length&&cur) evDraft=Object.assign({},cur.scores);
+      const titles=Array.from(document.querySelectorAll('#drawer .section-title')); const t=titles.find(x=>x.textContent.trim()==='Yeni süre ekle'); if(!t) return;
+      t.insertAdjacentHTML('beforebegin',`<div class="section-title">Değerlendirme (1-5)</div><div class="card">
+        ${EV_CRIT.map(c=>`<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;flex-wrap:wrap;"><span style="min-width:110px;">${c[1]}</span><span style="display:flex;gap:6px;">${[1,2,3,4,5].map(v=>`<button type="button" class="btn sm${evDraft[c[0]]===v?' primary':''}" data-evk="${c[0]}" data-evv="${v}" style="min-width:38px;" onclick="dpEvSet('${c[0]}',${v})">${v}</button>`).join('')}</span></div>`).join('')}
+        <div style="font-size:12px;color:var(--muted);margin:6px 0 8px;">1 = çok zayıf · 5 = çok iyi.${cur?' Son kayıt: '+escHtml(fmtDate(cur.date))+' (aynı gün tekrar kaydederseniz güncellenir).':''} Veli ve sporcu görür.</div>
+        <button class="btn primary" style="width:100%;" onclick="dpEvSave('${escHtml(id)}')">Değerlendirmeyi kaydet</button></div>`);
+    }catch(e){ console.error(e); }
+  };
 })();
 
 /* ============ INIT ============ */
