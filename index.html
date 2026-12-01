@@ -262,7 +262,7 @@ body.srv .role-pill:not(#userPill){display:none;}
     </div>
     <div class="role-pill" id="userPill" style="display:none;"></div>
     <nav id="nav"></nav>
-    <div class="sidebar-foot" id="sbFoot">SH Swim Club Management<br>Demo — veriler bu tarayıcıda saklanır</div>
+    <div class="sidebar-foot" id="sbFoot">SH Swim Club Management<br></div>
   </aside>
   <div class="main">
     <div class="topbar">
@@ -415,7 +415,7 @@ function load(){
   }catch(e){ DB=seed(); }
 }
 function save(){ if(SERVER){ sbScheduleSync(); return; } try{ localStorage.setItem(LS_KEY, JSON.stringify(DB)); }catch(e){ console.error('storage error',e); } }
-function resetDemo(){ if(SERVER||role!=='admin') return; if(confirm('Tüm demo verisi sıfırlansın mı?')){ DB=seed(); save(); render(); } }
+function resetDemo(){ if(SERVER||role!=='admin') return; if(confirm('Tüm veriler başlangıç haline sıfırlansın mı?')){ DB=seed(); save(); render(); } }
 
 /* ============ HELPERS ============ */
 const $=(sel,root=document)=>root.querySelector(sel);
@@ -653,7 +653,7 @@ function renderDashboardBase(c){
   const AS=dashActiveStats(); const activeAthletes=AS.total;
   const overdue=DB.payments.filter(p=>p.status==='overdue');
   const overdueSum=overdue.reduce((s,p)=>s+p.amount,0);
-  const paidThisMonth=DB.payments.filter(p=>p.status==='paid').reduce((s,p)=>s+p.amount,0);
+  const paidMonth=DB.payments.filter(p=>p.status==='paid'&&String(p.paidDate||'').slice(0,7)===todayStr().slice(0,7)); const paidThisMonth=paidMonth.reduce((s,p)=>s+Number(p.amount||0),0);
   const trialCount=DB.leads.filter(l=>l.stage==='Deneme planlandı'||l.stage==='Deneme gerçekleşti').length;
   const newRegs=DB.leads.filter(l=>l.stage==='Kayıt oldu').length;
   const todayGroups = cTodayGroups();
@@ -662,10 +662,10 @@ function renderDashboardBase(c){
   <div class="grid kpi">
     <div class="card" style="grid-column:1/-1;"><div class="label">Aktif Sporcu</div><div class="val">${activeAthletes}</div>${dashActiveTable(AS)}</div>
     <div class="card"><div class="label">Bugünkü Ders</div><div class="val">${todayGroups.length}</div><div class="delta">${DB.groups.reduce((s,g)=>s+g.enrolled,0)} sporcu programda</div></div>
-    <div class="card"><div class="label">Bu Ay Tahsilat</div><div class="val">${money(paidThisMonth)}</div><div class="delta up">▲ tahsilat düzenli</div></div>
+    <div class="card"><div class="label">Bu Ay Tahsilat</div><div class="val">${money(paidThisMonth)}</div><div class="delta">${paidMonth.length} ödeme</div></div>
     <div class="card"><div class="label">Gecikmiş Ödeme</div><div class="val">${money(overdueSum)}</div><div class="delta down">${overdue.length} sporcu</div></div>
-    <div class="card"><div class="label">Deneme Dersi</div><div class="val">${trialCount}</div><div class="delta">bu hafta planlı</div></div>
-    <div class="card"><div class="label">Yeni Kayıt</div><div class="val">${newRegs}</div><div class="delta up">CRM'den dönüşen</div></div>
+    <div class="card"><div class="label">Deneme Dersi</div><div class="val">${trialCount}</div><div class="delta">deneme sürecinde</div></div>
+    <div class="card"><div class="label">Yeni Kayıt</div><div class="val">${newRegs}</div><div class="delta">CRM'de kayıt olan</div></div>
   </div>
 
   <div class="two-col" style="margin-top:22px;">
@@ -1824,7 +1824,7 @@ function renderSettings(c){
   renderSettingsBase(c);
   if(SERVER){
     c.innerHTML=c.innerHTML.replace('Veriler yalnızca bu tarayıcıda (localStorage) saklanır; gerçek bir sunucu, veritabanı veya kimlik doğrulama içermez.','Veriler Supabase veritabanında saklanır; giriş zorunludur ve erişim kuralları veritabanında uygulanır.');
-    const cards=c.querySelectorAll('.card'); const last=cards[cards.length-1]; if(last&&/Demo Verisi/.test(last.textContent)) last.remove();
+    const cards=c.querySelectorAll('.card'); const last=cards[cards.length-1]; if(last&&/Veri Yönetimi|Demo Verisi/.test(last.textContent)) last.remove();
   }
   c.insertAdjacentHTML('afterbegin',photoCardHtml());
   if(SERVER&&role==='admin'){ c.insertAdjacentHTML('afterbegin',acctHtml()); acctLoad(); }
@@ -3234,7 +3234,7 @@ function renderSettingsBase(c){
   c.innerHTML=`
   <div class="card">
     <div class="section-title" style="margin-top:0;">Sistem Hakkında</div>
-    <p style="font-size:13.5px;color:var(--muted);line-height:1.6;">${SERVER?'Veriler güvenli sunucuda saklanır; her kullanıcı yalnızca rolünün izin verdiği bilgileri görür.':'Demo sürüm: veriler yalnızca bu tarayıcıda saklanır, başka cihazlarla paylaşılmaz.'}</p>
+    <p style="font-size:13.5px;color:var(--muted);line-height:1.6;">${SERVER?'Veriler güvenli sunucuda saklanır; her kullanıcı yalnızca rolünün izin verdiği bilgileri görür.':'Yerel mod: veriler yalnızca bu tarayıcıda saklanır, başka cihazlarla paylaşılmaz.'}</p>
     <div class="section-title">Modüller</div>
     <p style="font-size:13px;color:var(--muted);">Sporcu, veli, grup ve seviyeler · Ders programı ve özel dersler · Yoklama ve yoklama geçmişi · Ödeme, finans ve paketler · Havuz kiralama · CRM / adaylar · Antrenör puantajı ve izinler · Mesaj, anket, talepler · Yarışmalar ve süreler · Gelişim raporu · İşlem geçmişi · Yedekleme</p>
     <div class="section-title">Henüz bulunmayanlar</div>
@@ -3245,8 +3245,8 @@ function renderSettingsBase(c){
     <button class="btn" onclick="toggleTheme()">Açık / Koyu Tema Değiştir</button>
   </div>
   <div class="card" style="margin-top:16px;">
-    <div class="section-title" style="margin-top:0;">Demo Verisi</div>
-    ${role==='admin'?'<button class="btn danger" onclick="resetDemo()">Demo Verisini Sıfırla</button> <button class="btn danger" onclick="clearAllData()">Tüm Verileri Sil — Sıfırdan Başla</button><div style="font-size:12px;color:var(--muted);margin-top:8px;">Örnek verileri temizler; yalnızca bir boş havuz kalır. Silmeden önce yedek dosyası otomatik indirilir.</div>':'<span style="color:var(--muted);font-size:13px;">Yalnızca yönetici sıfırlayabilir.</span>'}
+    <div class="section-title" style="margin-top:0;">Veri Yönetimi</div>
+    ${role==='admin'?'<button class="btn danger" onclick="resetDemo()">Başlangıç Verisine Sıfırla</button> <button class="btn danger" onclick="clearAllData()">Tüm Verileri Sil — Sıfırdan Başla</button><div style="font-size:12px;color:var(--muted);margin-top:8px;">Tüm kayıtları temizler; yalnızca bir boş havuz kalır. Silmeden önce yedek dosyası otomatik indirilir.</div>':'<span style="color:var(--muted);font-size:13px;">Yalnızca yönetici sıfırlayabilir.</span>'}
   </div>`;
 }
 function toggleTheme(){
@@ -5676,7 +5676,7 @@ function clearAllData(){
 /* ---------- Masaüstü kısayolu (PWA) ---------- */
 if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){ window.addEventListener('load',()=>{ navigator.serviceWorker.register('sw.js').catch(()=>{}); }); }
 { const _rs=renderSettings; renderSettings=function(c){ _rs(c);
-  if(role==='admin'&&!c.querySelector('[onclick="clearAllData()"]')) c.insertAdjacentHTML('beforeend',`<div class="card" style="margin-top:16px;border:1px solid var(--danger,#c0392b);"><div class="section-title" style="margin-top:0;">Sıfırdan Başla</div><div style="font-size:13px;color:var(--muted);margin-bottom:10px;">Örnek verileri ve tüm kayıtları (sporcu, veli, grup, ödeme vb.) siler; yalnızca bir boş havuz kalır. Kullanıcı hesapları silinmez. Silmeden önce yedek dosyası bilgisayarınıza otomatik indirilir.</div><button class="btn danger" onclick="clearAllData()">Tüm Verileri Sil — Sıfırdan Başla</button></div>`); }; }
+  if(role==='admin'&&!c.querySelector('[onclick="clearAllData()"]')) c.insertAdjacentHTML('beforeend',`<div class="card" style="margin-top:16px;border:1px solid var(--danger,#c0392b);"><div class="section-title" style="margin-top:0;">Sıfırdan Başla</div><div style="font-size:13px;color:var(--muted);margin-bottom:10px;">Tüm kayıtları (sporcu, veli, grup, ödeme vb.) siler; yalnızca bir boş havuz kalır. Kullanıcı hesapları silinmez. Silmeden önce yedek dosyası bilgisayarınıza otomatik indirilir.</div><button class="btn danger" onclick="clearAllData()">Tüm Verileri Sil — Sıfırdan Başla</button></div>`); }; }
 
 /* ---------- DÜZENLENEBİLİR SEVİYE LİSTESİ ---------- */
 const LV_NEW=['Başlangıç','Yarım Havuz','Orta','Hazırlık','Takım'];
