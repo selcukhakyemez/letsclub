@@ -6442,6 +6442,9 @@ function coachPayFor(cid,ym,pool){
 }
 
 /* ---- ders oluşturma: bireysel / ikili / üçlü (antrenör kendi sporcuları, yönetici herkes) ---- */
+/* Geçiş dönemi: Aralık 2026 boyunca antrenörler önceki aylara ait özel dersleri de girebilir (paketi daha önce başlamış sporcular için). Ocak'tan itibaren yalnızca içinde bulunulan ay. */
+const PL_BACKFILL_UNTIL='2026-12-31';
+function plMinDate(isAdmin){ if(isAdmin) return '2020-01-01'; if(ymd(new Date())<=PL_BACKFILL_UNTIL) return '2020-01-01'; return ymd(new Date(new Date().getFullYear(),new Date().getMonth(),1)); }
 function cPlSessionAdd(athIds,ds,h,note,coachArg,poolArg){
   const isAdmin=role==='admin';
   if(!(role==='coach'||isAdmin)) return {ok:false,errors:['Bu işlemi yalnızca antrenör veya yönetici yapar.']};
@@ -6452,8 +6455,7 @@ function cPlSessionAdd(athIds,ds,h,note,coachArg,poolArg){
   h=parseInt(h,10); if(!(h>=PL_FIRST&&h<=PL_LAST)) return {ok:false,errors:['Saat geçersiz.']};
   const aths=athIds.map(id=>DB.athletes.find(x=>x.id===id));
   if(aths.some((a,i)=>!a||a.status!=='active'||(!isAdmin&&!canViewAthlete(athIds[i])))) return {ok:false,errors:['Seçilen sporculardan biri için ders ekleyemezsiniz.']};
-  const monthStart=ymd(new Date(new Date().getFullYear(),new Date().getMonth(),1));
-  if(!isAdmin&&ds<monthStart) return {ok:false,errors:['Antrenör yalnızca bu ayın dersini girebilir. Önceki aylar için yönetici ile görüşün.']};
+  if(!isAdmin&&ds<plMinDate(false)) return {ok:false,errors:['Antrenör yalnızca bu ayın dersini girebilir. Önceki aylar için yönetici ile görüşün.']};
   const pks=athIds.map(id=>pickPackage(id,n)); const pool=(poolArg&&poolExists(poolArg)?poolArg:null)||(pks.find(Boolean)||{}).pool||cPlPoolOfAth(athIds[0])||(DB.groups.find(g=>g.coach===coach)||{}).pool||(DB.pools[0]||{}).name;
   if(pks.some(p=>p&&p.pool&&p.pool!==pool)) return {ok:false,errors:['Sporcuların paketleri farklı havuzlarda; aynı havuzda olmalı.']};
   const nowD=new Date(); const isPastSlot=(()=>{ const w=parseYmd(ds); w.setHours(h,0,0,0); return w<=nowD; })();
@@ -6481,7 +6483,7 @@ function cPlManualCard(){
   <div class="field" id="pm_w2" style="margin:0;min-width:180px;display:none;"><label for="pm_ath2">2. sporcu</label><select id="pm_ath2">${opt(true)}</select></div>
   <div class="field" id="pm_w3" style="margin:0;min-width:180px;display:none;"><label for="pm_ath3">3. sporcu</label><select id="pm_ath3">${opt(true)}</select></div>
   <div class="field" style="margin:0;"><label for="pm_pool">Havuz</label><select id="pm_pool"><option value="">Otomatik</option>${DB.pools.map(p=>`<option value="${escHtml(p.name)}">${escHtml(p.name)}</option>`).join('')}</select></div>
-  <div class="field" style="margin:0;"><label for="pm_date">Tarih</label><input type="date" id="pm_date" value="${ymd(new Date())}" min="${isAdmin?'2020-01-01':ymd(new Date(new Date().getFullYear(),new Date().getMonth(),1))}"></div>
+  <div class="field" style="margin:0;"><label for="pm_date">Tarih</label><input type="date" id="pm_date" value="${ymd(new Date())}" min="${plMinDate(isAdmin)}"></div>
   <div class="field" style="margin:0;"><label for="pm_hour">Saat</label><select id="pm_hour">${hrs.map(h=>`<option value="${h}">${h}:00</option>`).join('')}</select></div>
   <div class="field" style="margin:0;flex:1;min-width:140px;"><label for="pm_note">Not</label><input id="pm_note" maxlength="200"></div>
   <button class="btn primary" onclick="cPlManualSubmit()">Dersi ekle</button></div>
