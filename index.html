@@ -10588,7 +10588,7 @@ function renderEffScore(c){
    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;">${Object.keys(EF_DEF).map(k=>`<div class="field"><label for="ef_w_${k}">${EF_LBL[k]} (%)</label><input id="ef_w_${k}" type="number" min="0" max="100" value="${Number(cfg.w[k])||0}"></div>`).join('')}</div>
    <div style="font-size:12.5px;color:var(--muted);margin:2px 0 10px;">Toplam şu an ${sum}. 100 olması şart değil, oranlanır. Gelişim şimdilik %10; veri birikince artırabilirsiniz.</div>
    <details><summary style="cursor:pointer;font-weight:600;">Haftalık ders saati hedefi (isteğe bağlı)</summary><div style="font-size:12.5px;color:var(--muted);margin:6px 0;">Boş bırakılırsa o hoca için kulüp ortalaması hedef alınır. Yarı zamanlı hocalar için hedef girin.</div>
-   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px;">${(DB.coaches||[]).map(x=>`<div class="field"><label for="ef_t_${escHtml(x.id)}">${escHtml(x.name)}</label><input id="ef_t_${escHtml(x.id)}" type="number" min="0" max="80" step="0.5" value="${cfg.tgt[x.id]||''}" placeholder="saat/hafta"></div>`).join('')}</div></details>
+   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px;">${(DB.coaches||[]).filter(x=>!x.admin).map(x=>`<div class="field"><label for="ef_t_${escHtml(x.id)}">${escHtml(x.name)}</label><input id="ef_t_${escHtml(x.id)}" type="number" min="0" max="80" step="0.5" value="${cfg.tgt[x.id]||''}" placeholder="saat/hafta"></div>`).join('')}</div></details>
    <div style="margin-top:10px;"><button class="btn primary" onclick="efSaveCfg()">Ayarları kaydet</button></div></div>
   <div class="section-title">Son seviye/grup geçişleri</div><div class="card" style="padding:0;overflow:auto;"><table><thead><tr><th>Tarih</th><th>Sporcu</th><th>Antrenör</th><th>Seviye</th><th>Grup</th><th>Yükselme</th></tr></thead><tbody>
   ${upL.map(x=>`<tr><td>${escHtml(fmtDate(x.at))}</td><td>${escHtml(athleteName(x.athlete))}</td><td>${escHtml(coachName(x.coach))}</td><td>${escHtml((x.fl||'—')+' → '+(x.tl||'—'))}</td><td>${escHtml(((DB.groups.find(g=>g.id===x.fg)||{}).name||'—')+' → '+((DB.groups.find(g=>g.id===x.tg)||{}).name||'—'))}</td><td>${x.up?'✓':'—'}</td></tr>`).join('')||'<tr><td colspan="6" style="padding:16px;color:var(--muted);">Henüz kayıtlı geçiş yok. Bundan sonraki seviye ve grup değişiklikleri burada birikecek.</td></tr>'}
@@ -10881,6 +10881,7 @@ HUB_TABS.forEach(gr=>{ if(gr.some(x=>x[0]==='payroll')&&!gr.some(x=>x[0]==='year
 { const h=(HUB_SPECS.coach||[]).find(x=>x.id==='antrenorler'); if(h&&h.items.indexOf('myyear')<0) h.items.push('myyear'); }
 const YR_MON=['Oca','Şub','Mar','Nis','May','Haz','Tem','Ağu','Eyl','Eki','Kas','Ara'];
 let yrSel=null;
+function yrCoaches(){ return (DB.coaches||[]).filter(x=>!x.admin); }
 function yrYears(){ const y=Number(todayStr().slice(0,4)); return [y,y-1,y-2]; }
 /* bir hocanın bir aydaki yapılan ders (grup/özel) ve hakedişi; ek antrenman dahil değil */
 function yrMonth(cid,ym){
@@ -10929,7 +10930,7 @@ const YR_NOTE='Yalnızca grup dersi (yardımcı hocalık dahil) ve özel ders. E
 function renderYearly(c){
   if(role!=='admin'){ c.innerHTML='<div class="card"><div class="empty">Bu sayfaya erişim yetkiniz yok.</div></div>'; return; }
   if(!yrSel) yrSel=Number(todayStr().slice(0,4));
-  const ids=(DB.coaches||[]).map(x=>x.id), all=ids.map(id=>({id,D:yrData(id,yrSel)}));
+  const ids=yrCoaches().map(x=>x.id), all=ids.map(id=>({id,D:yrData(id,yrSel)}));
   const tot=all.reduce((a,x)=>({gc:a.gc+x.D.T.gc,ga:a.ga+x.D.T.ga,pc:a.pc+x.D.T.pc,pa:a.pa+x.D.T.pa}),{gc:0,ga:0,pc:0,pa:0});
   c.innerHTML=yrSelHtml('renderYearly')+`<button class="btn" onclick="yrCsv()">CSV indir</button><button class="btn" onclick="yrPrint()">Yazdır / PDF</button></div>
   <div class="card" style="margin-bottom:14px;font-size:14px;"><b>${yrSel} toplam:</b> Grup ${tot.gc} ders · ${money(r2(tot.ga))} &nbsp;|&nbsp; Özel ${tot.pc} ders · ${money(r2(tot.pa))} &nbsp;|&nbsp; <b>${money(r2(tot.ga+tot.pa))}</b></div>
@@ -10937,7 +10938,7 @@ function renderYearly(c){
   <div class="note-banner">${YR_NOTE}${YR_NOTE_ADM}</div>`;
 }
 function yrCsv(){ if(role!=='admin') return; const q=s=>'"'+String(s).replace(/"/g,'""')+'"'; const rows=[['Antrenör','Kalem'].concat(YR_MON,['Yıl'])];
-  (DB.coaches||[]).forEach(x=>{ const D=yrData(x.id,yrSel); const line=(n,f,t)=>rows.push([x.name,n].concat(D.m.map(r=>r?f(r):''),[t]));
+  yrCoaches().forEach(x=>{ const D=yrData(x.id,yrSel); const line=(n,f,t)=>rows.push([x.name,n].concat(D.m.map(r=>r?f(r):''),[t]));
     line('Grup (adet)',r=>r.gc,D.T.gc); line('Grup hakediş',r=>r.ga,D.T.ga); line('Özel (adet)',r=>r.pc,D.T.pc); line('Özel hakediş',r=>r.pa,D.T.pa); line('Toplam hakediş',r=>r2(r.ga+r.pa),r2(D.T.ga+D.T.pa));
     const xl=(n,f,t)=>rows.push([x.name,n].concat(D.X.map(y=>y?f(y):''),[t]));
     Object.keys(D.T.leave).forEach(k=>xl('İzin günü · '+k,y=>y.leave[k]||0,D.T.leave[k])); xl('Sağlık nedeniyle iptal (özel ders)',y=>y.sick,D.T.sick); xl('Mazeretle iptal (özel ders)',y=>y.exc,D.T.exc); xl('Yerine girdiği ders',y=>y.given,D.T.given); xl('Yerine başkasının girdiği ders',y=>y.covered,D.T.covered);
@@ -10945,7 +10946,7 @@ function yrCsv(){ if(role!=='admin') return; const q=s=>'"'+String(s).replace(/"
   fcDownload('antrenor-yillik-'+yrSel+'.csv','text/csv;charset=utf-8','﻿'+rows.map(r=>r.map(q).join(';')).join('\n')); }
 function yrPrintExtra(D){ const r=(n,f,t)=>[n].concat(D.X.map(x=>x?String(f(x)):'—'),[String(t)]);
   return Object.keys(D.T.leave).map(k=>r('İzin günü · '+k,x=>x.leave[k]||0,D.T.leave[k])).concat([r('Sağlık nedeniyle iptal (özel)',x=>x.sick,D.T.sick),r('Mazeretle iptal (özel)',x=>x.exc,D.T.exc),r('Yerine girdiği ders',x=>x.given,D.T.given),r('Yerine başkasının girdiği',x=>x.covered,D.T.covered),['Düşen grup dersi'].concat(D.m.map(m=>m?String(m.lost):'—'),[String(D.T.lost)])]); }
-function yrPrint(){ if(role!=='admin') return; const body=(DB.coaches||[]).map(x=>{ const D=yrData(x.id,yrSel); const f=(g)=>D.m.map(r=>r?g(r):'—');
+function yrPrint(){ if(role!=='admin') return; const body=yrCoaches().map(x=>{ const D=yrData(x.id,yrSel); const f=(g)=>D.m.map(r=>r?g(r):'—');
   return `<h3 class="ps-h">${escHtml(x.name)}</h3>`+psTable(['Kalem'].concat(YR_MON,['Yıl']),[['Grup (adet)'].concat(f(r=>String(r.gc)),[String(D.T.gc)]),['Grup hakediş'].concat(f(r=>money(r.ga)),[money(D.T.ga)]),['Özel (adet)'].concat(f(r=>String(r.pc)),[String(D.T.pc)]),['Özel hakediş'].concat(f(r=>money(r.pa)),[money(D.T.pa)]),['Toplam'].concat(f(r=>money(r2(r.ga+r.pa))),[money(r2(D.T.ga+D.T.pa))])].concat(yrPrintExtra(D))); }).join('')+`<p style="font-size:12px;">${YR_NOTE}</p>`;
   printSheet('Antrenör Yıllık Özet — '+yrSel,body); }
 function renderMyYear(c){
@@ -10955,6 +10956,18 @@ function renderMyYear(c){
   <div class="card" style="margin-bottom:14px;font-size:14px;"><b>${yrSel} toplamım:</b> Grup ${D.T.gc} ders · ${money(D.T.ga)} &nbsp;|&nbsp; Özel ${D.T.pc} ders · ${money(D.T.pa)} &nbsp;|&nbsp; <b>${money(r2(D.T.ga+D.T.pa))}</b></div>
   ${yrCoachBlock(cid,yrSel)}<div class="note-banner">${YR_NOTE}</div>`;
 }
+
+/* ============ YÖNETİCİ KENDİNİ DERSE ATAYABİLSİN (ücretsiz "Yönetici" antrenör kaydı) ============ */
+const ADM_COACH_ID='c_admin';
+function admEnsure(){
+  if(role!=='admin'||!efReal()||!Array.isArray(DB.coaches)) return;
+  if(DB.coaches.some(x=>x.id===ADM_COACH_ID)) return;
+  DB.coaches.push({id:ADM_COACH_ID,name:'Selçuk Hakyemez (Yönetici)',phone:'',specialty:'Yönetici',groups:[],admin:true});
+  save();
+}
+const _rateOf57=rateOf; rateOf=function(cid){ if(cid===ADM_COACH_ID) return 0; return _rateOf57.apply(null,arguments); };
+const _efCalcAll57=efCalcAll; efCalcAll=function(){ const r=_efCalcAll57.apply(null,arguments); delete r[ADM_COACH_ID]; return r; };
+const _render57=render; render=function(){ try{ admEnsure(); }catch(e){} return _render57.apply(this,arguments); };
 
 /* ============ INIT ============ */
 boot();
