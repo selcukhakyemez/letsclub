@@ -10969,6 +10969,12 @@ const _rateOf57=rateOf; rateOf=function(cid){ if(cid===ADM_COACH_ID) return 0; r
 const _efCalcAll57=efCalcAll; efCalcAll=function(){ const r=_efCalcAll57.apply(null,arguments); delete r[ADM_COACH_ID]; return r; };
 const _render57=render; render=function(){ try{ admEnsure(); }catch(e){} return _render57.apply(this,arguments); };
 
+const _rd58=renderDashboard;
+renderDashboard=function(c){
+  _rd58.apply(this,arguments);
+  try{ if(role==='admin'&&efReal()){ const m=missingAttendance(14).filter(x=>effCoach(x.g,x.ds)===ADM_COACH_ID);
+    if(m.length) c.insertAdjacentHTML('afterbegin',`<div class="card" style="margin-bottom:16px;border-left:4px solid var(--aqua);"><div style="font-weight:800;margin-bottom:6px;">Yönetici olarak girdiğiniz dersler — yoklama bekliyor: ${m.length}</div>${m.slice(0,10).map(x=>`<div class="rowlink" role="button" tabindex="0" style="font-size:13px;padding:6px 8px;cursor:pointer;border-radius:8px;display:flex;justify-content:space-between;gap:8px;" onclick="gsTakeAtt('${x.g.id}','${x.ds}')" onkeydown="if(event.key==='Enter')gsTakeAtt('${x.g.id}','${x.ds}')"><span><b>${escHtml(fmtDate(x.ds))}</b> · ${escHtml(_gTimeOn4(x.g,x.ds))} · ${escHtml(x.g.name)}</span><span style="color:var(--aqua);font-weight:700;">Yoklama al ›</span></div>`).join('')}${m.length>10?`<div style="font-size:12px;color:var(--muted);">+${m.length-10} ders daha</div>`:''}</div>`); } }catch(e){ console.error(e); }
+};
 /* ============ INIT ============ */
 boot();
 </script>
