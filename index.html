@@ -10501,20 +10501,20 @@ function efSessions(from,to){
   const t=todayStr(), out=[];
   efDays(from,to).forEach(ds=>{ if(ds>t) return; DB.groups.forEach(g=>{ try{
     if(!groupOnDay(g,ds)||gCancelled(g,ds)) return; if(typeof mergeSkip==='function'&&mergeSkip(g,ds)) return;
-    const m=groupMinutes(g,ds); const h=Math.max(0,(m[1]-m[0])/60); out.push({g,ds,eff:effCoach(g,ds),h});
+    const m=groupMinutes(g,ds); if(ds===t&&m[1]>lrNowMin()) return; /* bugün yalnızca bitmiş dersler */ const h=Math.max(0,(m[1]-m[0])/60); out.push({g,ds,eff:effCoach(g,ds),h});
   }catch(e){} }); });
   return out;
 }
 function efCalcAll(to,fastDays,slowDays){
-  const from=efAdd(to,-(fastDays-1)), sFrom=efAdd(to,-(slowDays-1)), t=todayStr();
+  const from=to.slice(0,7)+'-01', sFrom=from, t=todayStr(); /* tüm bileşenler takvim ayı bazında (ay başından `to` gününe) */
   const S=efSessions(from,to), cfg=efCfg(); const res={};
   const co=id=>res[id]||(res[id]={hours:0,planned:0,att:{d:0,t:0},pres:{p:0,t:0},inc:0});
-  S.forEach(s=>{ if(s.eff){ const r=co(s.eff); r.hours+=s.h; r.planned++; if(s.ds<t){ r.att.t++; const k=s.g.id+'|'+s.ds; const rec=DB.attendanceLog[k]; if(rec&&Object.keys(rec).length){ r.att.d++; Object.keys(rec).forEach(a=>{ r.pres.t++; if(ATT_PRESENT.indexOf(rec[a])>-1) r.pres.p++; }); } } }
+  S.forEach(s=>{ if(s.eff){ const r=co(s.eff); r.hours+=s.h; r.planned++; if(s.ds<t){ const k=s.g.id+'|'+s.ds; const rec=DB.attendanceLog[k]; const has=!!(rec&&Object.keys(rec).length); if(has||s.ds<efAdd(t,-3)){ r.att.t++; if(has){ r.att.d++; Object.keys(rec).forEach(a=>{ r.pres.t++; if(ATT_PRESENT.indexOf(rec[a])>-1) r.pres.p++; }); } } } }
     (DB.dayHelpers||[]).filter(h=>h.group===s.g.id&&h.date===s.ds&&h.coach&&h.coach!==s.eff).forEach(h=>{ co(h.coach).hours+=s.h*0.5; }); });
-  const seen={}; (DB.privateLessons||[]).forEach(p=>{ if(p._stub||p.status!=='Onaylandı'||p.date<from||p.date>to||p.date>t) return; const k=(p.sid||p.id)+'|'+p.coach; if(seen[k]) return; seen[k]=1; const r=co(p.coach); r.hours+=1; r.planned++; });
+  const seen={}; (DB.privateLessons||[]).forEach(p=>{ if(p._stub||p.status!=='Onaylandı'||p.date<from||p.date>to||p.date>t||(p.date===t&&(p.hour+1)*60>lrNowMin())) return; const k=(p.sid||p.id)+'|'+p.coach; if(seen[k]) return; seen[k]=1; const r=co(p.coach); r.hours+=1; r.planned++; });
   const mStart=to.slice(0,7)+'-01'; /* özel ders iptalleri takvim ayı bazında; hoca değişimi puana yansımaz */
   (DB.privateLessons||[]).forEach(p=>{ if(p._stub||p.status!=='İptal'||p.date<mStart||p.date>to) return; if(String(p.reason||'').indexOf('Antrenör mazereti')===0) co(p.coach).inc++; });
-  const active=Object.keys(res).filter(id=>res[id].hours>0), nd=fastDays;
+  const active=Object.keys(res).filter(id=>res[id].hours>0), nd=efDays(from,to).length;
   const avgH=active.length?active.reduce((a,id)=>a+res[id].hours,0)/active.length:0;
   const rows=lrAdminRows(), isl=(DB.levelLog||[]);
   const hasLog=isl.some(x=>!x.base), hasRec=(DB.records||[]).length>0; const hasEv=(DB.athEvals||[]).length>0;
@@ -10528,16 +10528,18 @@ function efCalcAll(to,fastDays,slowDays){
     const rr=rows.filter(x=>x.coach===id&&x.date>=sFrom&&x.date<=to&&Number(x.stars)>0); c.rate=rr.length>=3?{v:lrAvg(rr)/5*100,raw:lrFmt(lrAvg(rr))+' ★ ('+rr.length+')'}:null;
     const ath=DB.athletes.filter(a=>a.coach===id&&a.status==='active');
     if(ath.length>=5&&(hasLog||hasRec||hasEv)){ const parts=[]; const ids=new Set(ath.map(a=>a.id));
-      if(hasLog){ const up=isl.filter(x=>!x.base&&x.up&&x.coach===id&&x.at>=sFrom&&x.at<=to).length; parts.push({w:.4,v:Math.min(100,up/ath.length/0.15*100),raw:up+' geçiş'}); }
-      if(hasEv){ const done=new Set((DB.athEvals||[]).filter(x=>x.by===id&&x.date>=sFrom&&x.date<=to&&ids.has(x.athlete)).map(x=>x.athlete)).size; parts.push({w:.3,v:Math.min(100,done/ath.length/0.8*100),raw:done+'/'+ath.length+' değerlendirme'}); }
-      if(hasRec){ let imp=0; const rec=DB.records.filter(x=>ids.has(x.athlete)); rec.filter(x=>x.date>=sFrom&&x.date<=to).forEach(x=>{ const tm=parseFloat(x.time); if(!(tm>0)) return; if(rec.some(y=>y.athlete===x.athlete&&y.event===x.event&&y.date<x.date&&parseFloat(y.time)>tm)) imp++; }); parts.push({w:.3,v:Math.min(100,imp/ath.length/0.3*100),raw:imp+' iyileşme'}); }
+      if(hasLog){ const up=isl.filter(x=>!x.base&&x.up&&x.coach===id&&x.at>=sFrom&&x.at<=to).length; parts.push({w:.4,v:Math.min(100,up/ath.length/0.05*100),raw:up+' geçiş'}); }
+      if(hasEv){ const done=new Set((DB.athEvals||[]).filter(x=>x.by===id&&x.date>=sFrom&&x.date<=to&&ids.has(x.athlete)).map(x=>x.athlete)).size; parts.push({w:.3,v:Math.min(100,done/ath.length/0.35*100),raw:done+'/'+ath.length+' değerlendirme'}); }
+      if(hasRec){ let imp=0; const rec=DB.records.filter(x=>ids.has(x.athlete)); rec.filter(x=>x.date>=sFrom&&x.date<=to).forEach(x=>{ const tm=parseFloat(x.time); if(!(tm>0)) return; if(rec.some(y=>y.athlete===x.athlete&&y.event===x.event&&y.date<x.date&&parseFloat(y.time)>tm)) imp++; }); parts.push({w:.3,v:Math.min(100,imp/ath.length/0.1*100),raw:imp+' iyileşme'}); }
       const sw=parts.reduce((a,p)=>a+p.w,0); c.grow={v:parts.reduce((a,p)=>a+p.v*p.w,0)/sw,raw:parts.map(p=>p.raw).join(' · ')}; } else c.grow=null;
     let tw=0,ts=0; Object.keys(EF_DEF).forEach(k=>{ if(c[k]){ const w=Number(cfg.w[k])||0; tw+=w; ts+=c[k].v*w; } });
     out[id]={c,total:(c.load&&tw>0)?Math.round(ts/tw):null};
   });
   return out;
 }
-function efCompute(off){ const to=efAdd(todayStr(),-30*(off||0)); const cur=efCalcAll(to,30,90), prev=efCalcAll(efAdd(to,-30),30,90); return {cur,prev,to}; }
+function efMonthEnd(y,m){ return ymd(new Date(y,m,0)); }
+function efCompute(off){ const t=todayStr(); let y=Number(t.slice(0,4)), m=Number(t.slice(5,7)); m-=(off||0); while(m<1){ m+=12; y--; }
+  const to=off?efMonthEnd(y,m):t; let py=y, pm=m-1; if(pm<1){ pm=12; py--; } const cur=efCalcAll(to,0,0), prev=efCalcAll(efMonthEnd(py,pm),0,0); return {cur,prev,to}; }
 /* --- seviye/grup geçiş kaydı (yalnızca gerçek yönetici) --- */
 function efDetect(){
   if(!efReal()||!DB.athletes||!DB.athletes.length) return false; efEns(); const L=DB.levelLog, today=todayStr(), ord=levelOrder(); let ch=false;
@@ -10572,11 +10574,11 @@ function renderEffScore(c){
   const none=(DB.coaches||[]).filter(x=>!(R.cur[x.id]&&R.cur[x.id].total!==null));
   const arrow=(a,b)=>{ if(b===null||b===undefined||a===null) return '<span style="color:var(--muted)">—</span>'; const d=a-b; return d>=1?'<b style="color:#16a34a">↑ '+d+'</b>':d<=-1?'<b style="color:#dc2626">↓ '+(-d)+'</b>':'<span style="color:var(--muted)">→</span>'; };
   const cell=(x)=>x?`<td title="${escHtml(x.raw)}">%${Math.round(x.v)}<div style="font-size:11px;color:var(--muted);">${escHtml(x.raw)}</div></td>`:'<td style="color:var(--muted)">—</td>';
-  const to=R.to, from=efAdd(to,-29), sum=Object.keys(EF_DEF).reduce((a,k)=>a+(Number(cfg.w[k])||0),0);
+  const to=R.to, from=to.slice(0,7)+'-01', sum=Object.keys(EF_DEF).reduce((a,k)=>a+(Number(cfg.w[k])||0),0);
   const upL=(DB.levelLog||[]).filter(x=>!x.base).sort((a,b)=>String(b.at).localeCompare(String(a.at))).slice(0,15);
   c.innerHTML=`<div class="note-banner" style="margin-bottom:12px;font-size:13px;">Antrenörler yalnızca kendi toplam puanını ve ↑/↓ yönünü görür. Bileşenler, yüzdeler ve ağırlıklar sadece bu sayfada görünür. Puan, siz uygulamayı açtıkça güncellenir.</div>
-  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px;"><b>${escHtml(fmtDate(from))} – ${escHtml(fmtDate(to))}</b><span style="color:var(--muted);font-size:12.5px;">(son 30 gün; gelişim ve puan bileşenleri 90 gün)</span><span style="flex:1"></span>
-   <button class="btn sm" onclick="efShift(1)">← Önceki 30 gün</button>${efOff?'<button class="btn sm" onclick="efShift(-1)">Sonraki →</button>':''}</div>
+  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px;"><b>${escHtml(fmtDate(from))} – ${escHtml(fmtDate(to))}</b><span style="color:var(--muted);font-size:12.5px;">(ay bazında: ayın başından bugüne; önceki sütun geçen ayın tamamı)</span><span style="flex:1"></span>
+   <button class="btn sm" onclick="efShift(1)">← Önceki ay</button>${efOff?'<button class="btn sm" onclick="efShift(-1)">Sonraki →</button>':''}</div>
   <div class="card" style="padding:0;overflow:auto;"><table><thead><tr><th>#</th><th>Antrenör</th><th>Toplam</th><th>Önceki</th>${Object.keys(EF_DEF).map(k=>`<th>${EF_LBL[k]}<div style="font-size:11px;font-weight:400;color:var(--muted);">%${Number(cfg.w[k])||0} ağırlık</div></th>`).join('')}</tr></thead><tbody>
   ${ids.map((id,i)=>{ const a=R.cur[id], b=R.prev[id]; return `<tr><td>${i+1}</td><td class="name-cell">${escHtml(coachName(id))}</td><td><b style="font-size:17px;">${a.total}</b></td><td>${b&&b.total!==null?b.total:'—'} ${arrow(a.total,b?b.total:null)}</td>${Object.keys(EF_DEF).map(k=>cell(a.c[k])).join('')}</tr>`; }).join('')||'<tr><td colspan="10" style="padding:16px;color:var(--muted);">Bu dönemde puan hesaplanacak ders verisi yok.</td></tr>'}
   </tbody></table></div>
@@ -10609,7 +10611,7 @@ function efMine(){
 }
 { const _rh=renderHome; renderHome=function(c){ _rh(c); try{ const m=efMine(); if(!m) return; const g=c.querySelector('.hubgrid'); if(!g) return;
     const d=(m.prev===null||m.prev===undefined)?null:m.score-m.prev; const ar=d===null?'':d>=1?'<span style="color:#16a34a;font-weight:800;">↑</span>':d<=-1?'<span style="color:#dc2626;font-weight:800;">↓</span>':'<span style="color:var(--muted);font-weight:800;">→</span>';
-    g.insertAdjacentHTML('beforebegin',`<div class="card" style="display:flex;align-items:center;gap:14px;margin-top:14px;"><div style="font-size:30px;">⚡</div><div style="flex:1;"><div style="font-size:12.5px;color:var(--muted);">Verimlilik puanım · son 30 gün</div><div style="font-size:30px;font-weight:800;line-height:1.1;">${m.score} ${ar}</div></div></div>`);
+    g.insertAdjacentHTML('beforebegin',`<div class="card" style="display:flex;align-items:center;gap:14px;margin-top:14px;"><div style="font-size:30px;">⚡</div><div style="flex:1;"><div style="font-size:12.5px;color:var(--muted);">Verimlilik puanım · bu ay</div><div style="font-size:30px;font-weight:800;line-height:1.1;">${m.score} ${ar}</div></div></div>`);
   }catch(e){ console.error(e); } }; }
 (function(){
   const ins=(arr,id,after,o)=>{ if(!arr||arr.some(x=>x.id===id)) return; const i=arr.findIndex(x=>x.id===after); arr.splice(i>=0?i+1:arr.length,0,o); };
