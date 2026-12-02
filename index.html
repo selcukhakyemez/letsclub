@@ -11005,6 +11005,20 @@ function cvEnhance(){
   cvSw();
 }
 const _rl59=renderLeaves; renderLeaves=function(c){ _rl59.apply(this,arguments); try{ cvEnhance(); }catch(e){ console.error(e); } };
+/* ============ İzin talebi: seçilen tarih aralığı kaç gün ============ */
+function lcDaysInfo(){
+  const f=document.getElementById('lc_from'), t=document.getElementById('lc_to'), o=document.getElementById('lc_days'); if(!f||!t||!o) return;
+  const a=f.value, b=t.value;
+  if(!a||!b){ o.textContent=''; o.style.color='var(--muted)'; return; }
+  if(b<a){ o.textContent='Bitiş tarihi başlangıçtan önce olamaz.'; o.style.color='var(--red)'; return; }
+  const n=Math.round((parseYmd(b)-parseYmd(a))/864e5)+1;
+  o.style.color='var(--ink)'; o.innerHTML='Toplam <b>'+n+' gün</b> izin ('+escHtml(fmtDate(a))+(n>1?' – '+escHtml(fmtDate(b)):'')+', başlangıç ve bitiş günü dahil)';
+}
+const _rl60=renderLeaves; renderLeaves=function(c){ _rl60.apply(this,arguments);
+  try{ const f=document.getElementById('lc_from'), t=document.getElementById('lc_to'); if(f&&t&&!document.getElementById('lc_days')){
+    const row=t.closest('div[style*="flex-wrap"]')||t.parentElement.parentElement; row.insertAdjacentHTML('afterend','<div id="lc_days" aria-live="polite" style="font-size:13px;margin-top:8px;"></div>');
+    ['change','input'].forEach(ev=>{ f.addEventListener(ev,lcDaysInfo); t.addEventListener(ev,lcDaysInfo); }); }
+    lcDaysInfo(); }catch(e){ console.error(e); } };
 /* ============ INIT ============ */
 boot();
 </script>
