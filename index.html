@@ -5563,7 +5563,9 @@ function cPlCapInfo(poolName,ds,h,ignoreId){
   (pool.plRentals||[]).forEach(r=>{ if(r.d.indexOf(dow)>-1&&(!r.a||ds>=r.a)&&(!r.b||ds<=r.b)&&plOverlap([r.s,r.e],[s,e])){ rent+=r.u; anyRent++; } });
   if(pool.lanes>0){ free=pool.lanes-lanesUsed.size-rent; if(free<=0) blocked=true; }
   else if(anyGroup||anyRent) blocked=true;
-  const used=new Set((DB.privateLessons||[]).filter(p=>p.id!==ignoreId&&p.status==='Onaylandı'&&p.date===ds&&Math.abs(p.hour-h)<1&&(p.pool||(p.pkg?lessonPool(p):poolName))===poolName).map(p=>p.sid||p.id)).size;
+  const _pls=[]; const _seen={}; (DB.privateLessons||[]).forEach(p=>{ if(p.id===ignoreId||p.status!=='Onaylandı'||p.date!==ds||!(Math.abs(p.hour-h)<1)||(p.pool||(p.pkg?lessonPool(p):poolName))!==poolName) return; const k=p.sid||p.id; if(_seen[k]) return; _seen[k]=1; _pls.push(p.hour); });
+  /* aynı anda en çok kaç özel ders var (pencereye değen derslerin toplamı değil, eşzamanlı sayı) */
+  let used=0; [h].concat(_pls.filter(x=>x>h)).forEach(t=>{ const n=_pls.filter(x=>x<=t&&t<x+1).length; if(n>used) used=n; });
   const cap=blocked?0:Math.min(pool.plCap,free);
   return {limited:true,cap,used,full:used>=cap,blocked,lanes:pool.lanes||0,laneGroups:lanesUsed.size,anyGroup,rent,pool:poolName,plCap:pool.plCap};
 }
