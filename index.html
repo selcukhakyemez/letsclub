@@ -1016,7 +1016,7 @@ function validateGroup(c,ignoreId){
   Object.keys(seen).forEach(k=>{
     const x=seen[k], who=coachName(x.pid);
     if(x.info.type==='group'){ const og=DB.groups.find(g=>g.id===x.info.ref); conflicts.push(`${who} bu saatte "${og.name}" grubunda görevli (${gSchedText(og).replace(' · ',' ')}).`); }
-    else { const pl=DB.privateLessons.find(p=>p.id===x.info.ref); conflicts.push(`${who} ${fmtDate(pl.date)} ${pl.hour}:00-${pl.hour+1}:00 saatinde onaylı özel derste (${athleteName(pl.athlete)}).`); }
+    else { const pl=DB.privateLessons.find(p=>p.id===x.info.ref); conflicts.push(`${who} ${fmtDate(pl.date)} ${plRng(pl.hour)} saatinde onaylı özel derste (${athleteName(pl.athlete)}).`); }
   });
   /* B) Havuz / kulvar kapasitesi */
   const laneCap=pool.laneCapacity||1;
@@ -1030,7 +1030,7 @@ function validateGroup(c,ignoreId){
   /* C) Düzenleme: mevcut sporcuların onaylı özel dersleri yeni saatle çakışmasın */
   if(ignoreId){
     DB.athletes.filter(a=>a.group===ignoreId).forEach(a=>{
-      (DB.privateLessons||[]).filter(p=>p.athlete===a.id&&p.status==='Onaylandı'&&groupOnDay(cand,p.date)&&plOverlap([p.hour*60,p.hour*60+60],[s,e])).forEach(p=>conflicts.push(`${a.name} ${fmtDate(p.date)} ${p.hour}:00-${p.hour+1}:00 saatinde onaylı özel derste.`));
+      (DB.privateLessons||[]).filter(p=>p.athlete===a.id&&p.status==='Onaylandı'&&groupOnDay(cand,p.date)&&plOverlap([p.hour*60,p.hour*60+60],[s,e])).forEach(p=>conflicts.push(`${a.name} ${fmtDate(p.date)} ${plRng(p.hour)} saatinde onaylı özel derste.`));
     });
   }
   /* D) Havuz kiralamaları */
@@ -1211,7 +1211,10 @@ function showGroupMembers(gid){
 /* ============ DERS PROGRAMI + ÖZEL DERS TALEPLERİ ============ */
 const DAYTOKEN={Paz:0,Pzt:1,Sal:2,'Salı':2,'Çar':3,'Perş':4,Cum:5,Cmt:6};
 const DAYNAMES=['Pazartesi','Salı','Çarşamba','Perşembe','Cuma','Cumartesi','Pazar'];
-const PL_FIRST=9, PL_LAST=20; // özel ders başlangıç saatleri: 09:00 - 20:00 (60 dk)
+const PL_FIRST=9, PL_LAST=21.5; // özel ders başlangıç saatleri: 09:00 - 21:30, 30 dk adımlı (ders süresi 60 dk)
+function plT(h){ const m=Math.round(Number(h)*60); return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0'); }
+function plRng(h){ return plT(h)+'-'+plT(Number(h)+1); }
+function plSetH(d,h){ d.setHours(Math.floor(h),Math.round((h%1)*60),0,0); return d; }
 let schedWeek=0; let schedFilt={coach:'',pool:''}; let schedView='week', schedDayOff=0;
 function schedSetView(v){
   if(v==='day'&&schedView!=='day') schedDayOff=schedWeek===0?0:7*schedWeek;
@@ -1238,12 +1241,12 @@ function athleteBusyReason(athId,ds,h,ignoreId){
   const r=[h*60,h*60+60];
   const g=DB.groups.find(x=>x.id===a.group);
   if(g&&groupOnDay(g,ds)&&!gCancelled(g,ds)&&plOverlap(groupMinutes(g,ds),r)) return 'group';
-  if((DB.privateLessons||[]).some(p=>p.id!==ignoreId&&p.athlete===athId&&p.status==='Onaylandı'&&p.date===ds&&p.hour===h)) return 'private';
+  if((DB.privateLessons||[]).some(p=>p.id!==ignoreId&&p.athlete===athId&&p.status==='Onaylandı'&&p.date===ds&&Math.abs(p.hour-h)<1)) return 'private';
   return null;
 }
 function plSlotProblem(athId,coachId,ds,h){
-  if(!/^\d{4}-\d{2}-\d{2}$/.test(ds)||ymd(parseYmd(ds))!==ds||!Number.isInteger(h)||h<PL_FIRST||h>PL_LAST) return 'geçersiz gün veya saat';
-  const when=parseYmd(ds); when.setHours(h,0,0,0);
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(ds)||ymd(parseYmd(ds))!==ds||!Number.isInteger(h*2)||h<PL_FIRST||h>PL_LAST) return 'geçersiz gün veya saat (özel ders 09:00–21:30 arası)';
+  const when=parseYmd(ds); plSetH(when,h);
   if(!window.__plPast&&when<=new Date()) return 'geçmiş saat';
   if(coachBusyReason(coachId,ds,h)) return 'öğretmen bu saatte dolu';
   if(athleteBusyReason(athId,ds,h)) return 'bu saatte başka bir ders var';
@@ -1261,11 +1264,11 @@ function plRequest(athId,coachId,slots,note){
   DB.privateLessons=DB.privateLessons||[];
   const skipped=[]; let created=0;
   slots.forEach(k=>{
-    const parts=String(k).split('|'); const ds=parts[0]; const h=parseInt(parts[1],10);
+    const parts=String(k).split('|'); const ds=parts[0]; const h=parseFloat(parts[1]);
     const bad=plSlotProblem(athId,coachId,ds,h);
-    if(bad){ skipped.push(fmtDate(ds)+' '+h+':00 ('+bad+')'); return; }
+    if(bad){ skipped.push(fmtDate(ds)+' '+plT(h)+' ('+bad+')'); return; }
     const pk=pickPackage(athId);
-    if(!pk){ skipped.push(fmtDate(ds)+' '+h+':00 (paket saati kalmadı)'); return; }
+    if(!pk){ skipped.push(fmtDate(ds)+' '+plT(h)+' (paket saati kalmadı)'); return; }
     DB.privateLessons.push({id:'pl'+Date.now()+Math.floor(Math.random()*100000),pkg:pk.id,pool:pk.pool||lessonPool({pkg:pk.id}),athlete:athId,coach:coachId,date:ds,hour:h,status:'Onay bekliyor',note:String(note||'').slice(0,200),createdAt:ymd(new Date()),requestedBy:role,decidedAt:null,decidedBy:null,reason:''});
     created++;
   });
@@ -1275,7 +1278,7 @@ function plRequest(athId,coachId,slots,note){
   return {created,msg};
 }
 function plApproveProblem(p){
-  const when=parseYmd(p.date); when.setHours(p.hour,0,0,0);
+  const when=parseYmd(p.date); plSetH(when,p.hour);
   if(when<=new Date()) return 'saat geçmiş';
   if(coachBusyReason(p.coach,p.date,p.hour,p.id)) return 'öğretmen bu saatte artık dolu';
   if(athleteBusyReason(p.athlete,p.date,p.hour,p.id)) return 'öğrencinin bu saatte başka dersi var';
@@ -1325,7 +1328,7 @@ function plShow(id){
   const p=visiblePrivateLessons().find(x=>x.id===id); if(!p) return;
   const d=$('#drawer');
   d.innerHTML=`<div class="drawer-head"><div><div style="font-weight:800;font-size:16px;">Özel ders</div>
-  <div style="font-size:12.5px;color:var(--muted);">${fmtDate(p.date)} · ${p.hour}:00-${p.hour+1}:00</div></div>
+  <div style="font-size:12.5px;color:var(--muted);">${fmtDate(p.date)} · ${plRng(p.hour)}</div></div>
   <button class="close-x" onclick="closeDrawer()">✕</button></div>
   <div class="drawer-body"><div class="card" style="margin-top:16px;"><table>
   <tr><td style="color:var(--muted);">Öğrenci</td><td>${escHtml(athleteName(p.athlete))}</td></tr>
@@ -1343,7 +1346,7 @@ function plShow(id){
 /* --- ekran --- */
 function plFamHtml(dates){
   const {list,cur}=plAthlete();
-  const mine=visiblePrivateLessons().slice().sort((x,y)=>(y.date+String(y.hour).padStart(2,'0')).localeCompare(x.date+String(x.hour).padStart(2,'0')));
+  const mine=visiblePrivateLessons().slice().sort((x,y)=>(y.date+plT(y.hour)).localeCompare(x.date+plT(x.hour)));
   let picker='';
   if(!cur){
     picker='<div class="empty">Özel ders talebi için uygun sporcu bulunamadı.</div>';
@@ -1356,10 +1359,10 @@ function plFamHtml(dates){
     if(coach){
       const now=new Date();
       grid='<div class="chart-wrap"><div class="pgrid"><div class="ph">Saat</div>'+dates.map((d,i)=>`<div class="ph">${DAYNAMES[i].slice(0,3)}<br>${String(d.getDate()).padStart(2,'0')}.${String(d.getMonth()+1).padStart(2,'0')}</div>`).join('');
-      for(let h=PL_FIRST;h<=PL_LAST;h++){
-        grid+=`<div class="pt">${h}:00</div>`;
+      for(let h=PL_FIRST;h<=PL_LAST;h+=0.5){
+        grid+=`<div class="pt">${plT(h)}</div>`;
         dates.forEach(d=>{
-          const ds=ymd(d); const when=new Date(d); when.setHours(h,0,0,0); const k=ds+'|'+h;
+          const ds=ymd(d); const when=new Date(d); plSetH(when,h); const k=ds+'|'+h;
           if(when<=now) grid+='<div class="pcell past"></div>';
           else if(coachBusyReason(coach.id,ds,h)) grid+='<div class="pcell busy">Dolu</div>';
           else if(athleteBusyReason(cur.id,ds,h)) grid+='<div class="pcell busy">Meşgul</div>';
@@ -1383,11 +1386,11 @@ function plFamHtml(dates){
   <div class="card">${picker}</div>
   <div class="section-title">Özel Ders Taleplerim</div>
   <div class="card" style="padding:0;overflow-x:auto;"><table><thead><tr><th>Tarih</th><th>Saat</th><th>Öğretmen</th>${role==='parent'?'<th>Öğrenci</th>':''}<th>Durum</th><th></th></tr></thead><tbody>
-  ${mine.map(p=>`<tr><td>${fmtDate(p.date)}</td><td>${p.hour}:00-${p.hour+1}:00</td><td>${escHtml(coachName(p.coach))}</td>${role==='parent'?`<td>${escHtml(athleteName(p.athlete))}</td>`:''}<td>${plBadge(p.status)}${p.reason?`<div style="font-size:11.5px;color:var(--muted);">${escHtml(p.reason)}</div>`:''}</td><td>${canCancelPL(p)?`<button class="btn sm danger" onclick="plCancel('${p.id}')">İptal et</button>`:''}</td></tr>`).join('')||'<tr><td colspan="6"><div class="empty">Henüz özel ders talebiniz yok</div></td></tr>'}
+  ${mine.map(p=>`<tr><td>${fmtDate(p.date)}</td><td>${plRng(p.hour)}</td><td>${escHtml(coachName(p.coach))}</td>${role==='parent'?`<td>${escHtml(athleteName(p.athlete))}</td>`:''}<td>${plBadge(p.status)}${p.reason?`<div style="font-size:11.5px;color:var(--muted);">${escHtml(p.reason)}</div>`:''}</td><td>${canCancelPL(p)?`<button class="btn sm danger" onclick="plCancel('${p.id}')">İptal et</button>`:''}</td></tr>`).join('')||'<tr><td colspan="6"><div class="empty">Henüz özel ders talebiniz yok</div></td></tr>'}
   </tbody></table></div>`;
 }
 function plStaffHtml(){
-  const L=visiblePrivateLessons().slice().sort((x,y)=>{const o={'Onay bekliyor':0,'Onaylandı':1,'Reddedildi':2,'İptal':3};return (o[x.status]-o[y.status])||(x.date+String(x.hour).padStart(2,'0')).localeCompare(y.date+String(y.hour).padStart(2,'0'));});
+  const L=visiblePrivateLessons().slice().sort((x,y)=>{const o={'Onay bekliyor':0,'Onaylandı':1,'Reddedildi':2,'İptal':3};return (o[x.status]-o[y.status])||(x.date+plT(x.hour)).localeCompare(y.date+plT(y.hour));});
   const pend=L.filter(p=>p.status==='Onay bekliyor').length;
   const isAdmin=role==='admin';
   return `<div class="section-title">Özel Ders Talepleri ${pend?`<span class="badge amber">${pend} onay bekliyor</span>`:''}</div>
@@ -1399,7 +1402,7 @@ function plStaffHtml(){
     if(p.status==='Onay bekliyor'&&canDecidePL(p)) act=(clash?`<span class="badge red">${escHtml(clash)}</span> `:`<button class="btn sm primary" onclick="plDecide('${p.id}','Onaylandı')">Onayla</button> `)+`<button class="btn sm danger" onclick="plDecide('${p.id}','Reddedildi')">Reddet</button>`;
     else if(canCancelPL(p)) act=`<button class="btn sm danger" onclick="plCancel('${p.id}')">İptal et</button>`+(canEditPL(p)?`<br><button class="btn sm" style="margin-top:4px;" onclick="plEdit('${p.id}')">✎ Düzenle</button>`:'');
     if(act&&p.status==='Onay bekliyor'&&canEditPL(p)) act+=`<br><button class="btn sm" style="margin-top:4px;" onclick="plEdit('${p.id}')">✎ Düzenle</button>`;
-    return `<tr><td>${fmtDate(p.date)}</td><td>${p.hour}:00-${p.hour+1}:00</td><td>${escHtml(athleteName(p.athlete))}<div style="font-size:11.5px;color:var(--muted);">${a?escHtml(a.level):''}</div></td>${isAdmin?`<td>${escHtml(coachName(p.coach))}</td>`:''}<td style="font-size:12.5px;color:var(--muted);">${escHtml(p.note)}${cPlTag(p)}</td><td>${plBadge(p.status)}${p.reason?`<div style="font-size:11.5px;color:var(--muted);">${escHtml(p.reason)}</div>`:''}</td><td>${act}</td></tr>`;
+    return `<tr><td>${fmtDate(p.date)}</td><td>${plRng(p.hour)}</td><td>${escHtml(athleteName(p.athlete))}<div style="font-size:11.5px;color:var(--muted);">${a?escHtml(a.level):''}</div></td>${isAdmin?`<td>${escHtml(coachName(p.coach))}</td>`:''}<td style="font-size:12.5px;color:var(--muted);">${escHtml(p.note)}${cPlTag(p)}</td><td>${plBadge(p.status)}${p.reason?`<div style="font-size:11.5px;color:var(--muted);">${escHtml(p.reason)}</div>`:''}</td><td>${act}</td></tr>`;
   }).join('')||`<tr><td colspan="${isAdmin?7:6}"><div class="empty">Özel ders talebi yok</div></td></tr>`}
   </tbody></table></div>`;
 }
@@ -1428,8 +1431,8 @@ function renderSchedule(c){
     dates.forEach(d=>{
       const ds=ymd(d);
       const evts=cGrpInHour(list,ds,h).filter(g=>!fp||gPoolOn(g,ds)===fp);
-      const pls=priv.filter(p=>p.date===ds&&p.hour===h);
-      html+=`<div class="slot">${evts.map(g=>`<div class="evt${g._cont?' cont':''}" onclick="showGroupSession('${g.id}','${ds}')">${g.name}<small>${g._cont?'devam · ':''}${gTimeOn(g,ds)} · ${gPoolOn(g,ds)}${fam?'<br>'+visibleAthletes().filter(a=>a.group===g.id).map(a=>a.name.split(' ')[0]).join(', '):''}</small></div>`).join('')}${pls.map(p=>`<div class="evt private" onclick="plShow('${p.id}')">${cPlTitle(p)}<small>${h}:00-${h+1}:00 · ${lab(p)}</small></div>`).join('')}${cRentEvts(ds,h)}</div>`;
+      const pls=priv.filter(p=>p.date===ds&&Math.floor(p.hour)===h);
+      html+=`<div class="slot">${evts.map(g=>`<div class="evt${g._cont?' cont':''}" onclick="showGroupSession('${g.id}','${ds}')">${g.name}<small>${g._cont?'devam · ':''}${gTimeOn(g,ds)} · ${gPoolOn(g,ds)}${fam?'<br>'+visibleAthletes().filter(a=>a.group===g.id).map(a=>a.name.split(' ')[0]).join(', '):''}</small></div>`).join('')}${pls.map(p=>`<div class="evt private" onclick="plShow('${p.id}')">${cPlTitle(p)}<small>${plRng(p.hour)} · ${lab(p)}</small></div>`).join('')}${cRentEvts(ds,h)}</div>`;
     });
   });
   html+='</div>';
@@ -1439,9 +1442,9 @@ function renderSchedule(c){
     const staffV=!fam;
     html='<div class="dv">'+hours.map(h=>{
       const ev=cGrpInHour(list,ds,h).filter(g=>!fp||gPoolOn(g,ds)===fp).sort((a,b)=>groupMinutes(a,ds)[0]-groupMinutes(b,ds)[0]);
-      const pl=priv.filter(p=>p.date===ds&&p.hour===h);
+      const pl=priv.filter(p=>p.date===ds&&Math.floor(p.hour)===h);
       const cards=ev.map(g=>`<div class="evt${g._cont?' cont':''}" onclick="showGroupSession('${g.id}','${ds}')">${escHtml(g.name)}<small>${g._cont?'devam · ':''}${escHtml(gTimeOn(g,ds))} · ${escHtml(gPoolOn(g,ds))}${gLaneOn(g,ds)&&gLaneOn(g,ds)!=='-'?' · '+escHtml(String(gLaneOn(g,ds)))+'. kulvar':''}${staffV?'<br>Antrenör: '+escHtml(cEffName(g,ds))+(g.assistant?' (yrd: '+escHtml(coachName(g.assistant))+')':'')+' · '+(g.enrolled!=null?g.enrolled+'/'+g.capacity+' sporcu':''):'<br>'+visibleAthletes().filter(a=>a.group===g.id).map(a=>escHtml(a.name.split(' ')[0])).join(', ')}</small></div>`).join('')
-        +pl.map(p=>`<div class="evt private" onclick="plShow('${p.id}')">${cPlTitle(p)}<small>${h}:00-${h+1}:00 · ${lab(p)}${staffV&&isAdm?' · '+escHtml(lessonPool(p)):''}</small></div>`).join('')+cRentEvts(ds,h);
+        +pl.map(p=>`<div class="evt private" onclick="plShow('${p.id}')">${cPlTitle(p)}<small>${plRng(p.hour)} · ${lab(p)}${staffV&&isAdm?' · '+escHtml(lessonPool(p)):''}</small></div>`).join('')+cRentEvts(ds,h);
       return `<div class="dv-row"><div class="tcell">${h}:00</div><div class="dv-cell">${cards||'<span class="dv-empty">Ders yok</span>'}</div></div>`;
     }).join('')+'</div>';
     const total=list.filter(g=>groupOnDay(g,ds)).length+priv.filter(p=>p.date===ds).length;
@@ -4083,7 +4086,7 @@ function schedDayRows(ds){
   const fam=(role==='parent'||role==='athlete');
   const rows=[];
   gs.forEach(g=>rows.push({s:groupMinutes(g,ds)[0],r:[escHtml(gTimeOn(g,ds)),escHtml(g.name),escHtml(gPoolOn(g,ds)+(gLaneOn(g,ds)&&gLaneOn(g,ds)!=='-'?' / '+gLaneOn(g,ds)+'. kulvar':'')),fam?'':escHtml(cEffName(g,ds))]}));
-  pl.forEach(p=>rows.push({s:p.hour*60,r:[p.hour+':00-'+(p.hour+1)+':00','Özel ders · '+escHtml(athleteName(p.athlete)),escHtml(lessonPool(p)),escHtml(coachName(p.coach))]}));
+  pl.forEach(p=>rows.push({s:p.hour*60,r:[plRng(p.hour),'Özel ders · '+escHtml(athleteName(p.athlete)),escHtml(lessonPool(p)),escHtml(coachName(p.coach))]}));
   cRentList().filter(r=>cRentalOn(r,ds)).forEach(r=>rows.push({s:parseInt(r.start,10)*60,r:[escHtml(r.start+'-'+r.end),'Kiracı: '+escHtml(r.club),escHtml(r.pool+(r.lanes?' / '+r.lanes+' kulvar':'')),escHtml(r.coachName||'')]}));
   return rows.sort((a,b)=>a.s-b.s).map(x=>x.r);
 }
@@ -5262,7 +5265,7 @@ function auLabel(c,x,id){
       case 'coachLeaves':return coachName(x.coach)+' · '+fmtDate(x.from)+' – '+fmtDate(x.to);
       case 'freezes':case 'discounts':case 'plPackages':case 'makeups':case 'levelChecks':return x.athlete?athleteName(x.athlete):id;
       case 'records':return athleteName(x.athlete)+' · '+x.event+' · '+x.time;
-      case 'privateLessons':return athleteName(x.athlete)+' · '+x.date+' '+x.hour+':00';
+      case 'privateLessons':return athleteName(x.athlete)+' · '+x.date+' '+plT(x.hour);
       case 'changeRequests':return (x.type||'')+' · '+athleteName(x.athlete);
       case 'leads':return x.name||id;
       case 'rentals':return x.club||id;
@@ -5560,7 +5563,7 @@ function cPlCapInfo(poolName,ds,h,ignoreId){
   (pool.plRentals||[]).forEach(r=>{ if(r.d.indexOf(dow)>-1&&(!r.a||ds>=r.a)&&(!r.b||ds<=r.b)&&plOverlap([r.s,r.e],[s,e])){ rent+=r.u; anyRent++; } });
   if(pool.lanes>0){ free=pool.lanes-lanesUsed.size-rent; if(free<=0) blocked=true; }
   else if(anyGroup||anyRent) blocked=true;
-  const used=new Set((DB.privateLessons||[]).filter(p=>p.id!==ignoreId&&p.status==='Onaylandı'&&p.date===ds&&p.hour===h&&(p.pool||(p.pkg?lessonPool(p):poolName))===poolName).map(p=>p.sid||p.id)).size;
+  const used=new Set((DB.privateLessons||[]).filter(p=>p.id!==ignoreId&&p.status==='Onaylandı'&&p.date===ds&&Math.abs(p.hour-h)<1&&(p.pool||(p.pkg?lessonPool(p):poolName))===poolName).map(p=>p.sid||p.id)).size;
   const cap=blocked?0:Math.min(pool.plCap,free);
   return {limited:true,cap,used,full:used>=cap,blocked,lanes:pool.lanes||0,laneGroups:lanesUsed.size,anyGroup,rent,pool:poolName,plCap:pool.plCap};
 }
@@ -6140,12 +6143,12 @@ function cPlManualAdd(athId,ds,h,note){
 function cPlManualCard(){
   const aths=visibleAthletes().filter(a=>a.status==='active');
   if(!aths.length) return '';
-  const hrs=[]; for(let h=PL_FIRST;h<=PL_LAST;h++) hrs.push(h);
+  const hrs=[]; for(let h=PL_FIRST;h<=PL_LAST;h+=0.5) hrs.push(h);
   return `<div class="card" style="margin-bottom:14px;"><b>Özel ders ekle</b><div style="font-size:12.5px;color:var(--muted);margin:4px 0 10px;">Eklediğiniz ders hemen takvime girer, yöneticiye bilgi gider. Sporcunun paketi yoksa ders “paketsiz” işaretlenir.</div>
   <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;">
   <div class="field" style="margin:0;min-width:200px;"><label for="pm_ath">Sporcu</label><select id="pm_ath">${aths.map(a=>`<option value="${escHtml(a.id)}">${escHtml(a.name)}</option>`).join('')}</select></div>
   <div class="field" style="margin:0;"><label for="pm_date">Tarih</label><input type="date" id="pm_date" value="${ymd(new Date())}" min="${ymd(new Date())}"></div>
-  <div class="field" style="margin:0;"><label for="pm_hour">Saat</label><select id="pm_hour">${hrs.map(h=>`<option value="${h}">${h}:00</option>`).join('')}</select></div>
+  <div class="field" style="margin:0;"><label for="pm_hour">Saat</label><select id="pm_hour">${hrs.map(h=>`<option value="${h}">${plT(h)}</option>`).join('')}</select></div>
   <div class="field" style="margin:0;flex:1;min-width:140px;"><label for="pm_note">Not</label><input id="pm_note" maxlength="200"></div>
   <button class="btn primary" onclick="cPlManualSubmit()">Dersi ekle</button></div>
   <div id="pm_res" role="alert" style="font-size:12.5px;margin-top:8px;"></div></div>`;
@@ -6196,7 +6199,7 @@ function cNewItems(){
     out.push({k:'ath',id:a.id,date:(a.addedBy.at||a.joined||''),text:`${coachName(a.addedBy.id)} yeni sporcu ekledi: ${a.name}`+(a.status==='trial'?' (deneme)':''),detail:ps.length?'Veli: '+ps.map(p=>p.name+(p.phone?' · '+p.phone:'')).join(', '):''});
   }});
   (DB.privateLessons||[]).forEach(p=>{ if(!p._stub&&p.addedBy==='coach'&&p.review==='pending')
-    out.push({k:'pl',id:p.id,ath:p.athlete,unpk:!p.pkg,date:p.createdAt||'',text:`${coachName(p.coach)} özel ders ekledi: ${athleteName(p.athlete)} · ${fmtDate(p.date)} ${p.hour}:00`+(p.unpackaged?' (paketsiz)':''),detail:p.unpackaged?'Sporcunun paketi yok; ücreti sizin takip etmeniz gerekir.':''}); });
+    out.push({k:'pl',id:p.id,ath:p.athlete,unpk:!p.pkg,date:p.createdAt||'',text:`${coachName(p.coach)} özel ders ekledi: ${athleteName(p.athlete)} · ${fmtDate(p.date)} ${plT(p.hour)}`+(p.unpackaged?' (paketsiz)':''),detail:p.unpackaged?'Sporcunun paketi yok; ücreti sizin takip etmeniz gerekir.':''}); });
   return out.sort((x,y)=>String(y.date).localeCompare(String(x.date)));
 }
 function cReviewDone(k,id){
@@ -6260,7 +6263,7 @@ function cTitle(s){
 })();
 
 /* ---- 10) Paketsiz dersleri sonradan pakete bağla (yönetici) ---- */
-function cUnpkgOf(athId){ return (DB.privateLessons||[]).filter(p=>!p._stub&&p.athlete===athId&&!p.pkg&&(p.status==='Onaylandı'||p.status==='Onay bekliyor')).sort((x,y)=>(x.date+String(x.hour).padStart(2,'0')).localeCompare(y.date+String(y.hour).padStart(2,'0'))); }
+function cUnpkgOf(athId){ return (DB.privateLessons||[]).filter(p=>!p._stub&&p.athlete===athId&&!p.pkg&&(p.status==='Onaylandı'||p.status==='Onay bekliyor')).sort((x,y)=>(x.date+plT(x.hour)).localeCompare(y.date+plT(y.hour))); }
 function cPlAttach(athId){
   if(role!=='admin') return {ok:false,errors:['Bu işlemi yalnızca yönetici yapar.']};
   const L=cUnpkgOf(athId); if(!L.length) return {ok:false,errors:['Bu sporcunun paketsiz dersi yok.']};
@@ -6448,13 +6451,13 @@ function cPlSessionAdd(athIds,ds,h,note,coachArg,poolArg){
   if(!coach||!DB.coaches.some(c=>c.id===coach)) return {ok:false,errors:['Antrenör seçin.']};
   athIds=[...new Set((athIds||[]).filter(Boolean))]; const n=athIds.length;
   if(n<1||n>3) return {ok:false,errors:['1 ile 3 arasında sporcu seçin.']};
-  h=parseInt(h,10); if(!(h>=PL_FIRST&&h<=PL_LAST)) return {ok:false,errors:['Saat geçersiz.']};
+  h=parseFloat(h); if(!(h>=PL_FIRST&&h<=PL_LAST&&Number.isInteger(h*2))) return {ok:false,errors:['Saat geçersiz.']};
   const aths=athIds.map(id=>DB.athletes.find(x=>x.id===id));
   if(aths.some((a,i)=>!a||a.status!=='active'||(!isAdmin&&!canViewAthlete(athIds[i])))) return {ok:false,errors:['Seçilen sporculardan biri için ders ekleyemezsiniz.']};
   if(!isAdmin&&ds<plMinDate(false)) return {ok:false,errors:['Antrenör yalnızca bu ayın dersini girebilir. Önceki aylar için yönetici ile görüşün.']};
   const pks=athIds.map(id=>pickPackage(id,n)); const pool=(poolArg&&poolExists(poolArg)?poolArg:null)||(pks.find(Boolean)||{}).pool||cPlPoolOfAth(athIds[0])||(DB.groups.find(g=>g.coach===coach)||{}).pool||(DB.pools[0]||{}).name;
   if(pks.some(p=>p&&p.pool&&p.pool!==pool)) return {ok:false,errors:['Sporcuların paketleri farklı havuzlarda; aynı havuzda olmalı.']};
-  const nowD=new Date(); const isPastSlot=(()=>{ const w=parseYmd(ds); w.setHours(h,0,0,0); return w<=nowD; })();
+  const nowD=new Date(); const isPastSlot=(()=>{ const w=parseYmd(ds); plSetH(w,h); return w<=nowD; })();
   window.__plPast=true; window.__plPool=pool; window.__plNoCap=isAdmin||isPastSlot; let bad0=null;
   try{ for(const id of athIds){ const bad=plSlotProblem(id,coach,ds,h); if(bad){ bad0='Eklenemedi ('+athleteName(id)+'): '+bad+'.'; break; } } } finally{ window.__plPast=false; window.__plPool=null; window.__plNoCap=false; }
   if(bad0) return {ok:false,errors:[bad0]};
@@ -6469,7 +6472,7 @@ function cPlManualCard(){
   const isAdmin=role==='admin';
   const aths=(isAdmin?DB.athletes:visibleAthletes()).filter(a=>a.status==='active').slice().sort((a,b)=>a.name.localeCompare(b.name,'tr'));
   if(!aths.length) return '';
-  const hrs=[]; for(let h=PL_FIRST;h<=PL_LAST;h++) hrs.push(h);
+  const hrs=[]; for(let h=PL_FIRST;h<=PL_LAST;h+=0.5) hrs.push(h);
   const opt=(blank)=>`${blank?'<option value="">— seçin —</option>':''}${aths.map(a=>`<option value="${escHtml(a.id)}">${escHtml(a.name)}</option>`).join('')}`;
   return `<div class="card" style="margin-bottom:14px;"><b>Özel ders ekle</b><div style="font-size:12.5px;color:var(--muted);margin:4px 0 10px;">${isAdmin?'Geçmiş tarihli ders de girebilirsiniz; ders hemen işlenir.':'Bu ayın geçmiş günleri dahil ders girebilirsiniz; ders hemen işlenir, yöneticiye bilgi gider.'} Sporcunun ilgili türde (bireysel/ikili/üçlü) paketi yoksa ders “paketsiz” işaretlenir. İkili ve üçlü derste her sporcunun kendi paketinden 1 saat düşer.</div>
   <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;">
@@ -6480,7 +6483,7 @@ function cPlManualCard(){
   <div class="field" id="pm_w3" style="margin:0;min-width:180px;display:none;"><label for="pm_ath3">3. sporcu</label><select id="pm_ath3">${opt(true)}</select></div>
   <div class="field" style="margin:0;"><label for="pm_pool">Havuz</label><select id="pm_pool"><option value="">Otomatik</option>${DB.pools.map(p=>`<option value="${escHtml(p.name)}">${escHtml(p.name)}</option>`).join('')}</select></div>
   <div class="field" style="margin:0;"><label for="pm_date">Tarih</label><input type="date" id="pm_date" value="${ymd(new Date())}" min="${plMinDate(isAdmin)}"></div>
-  <div class="field" style="margin:0;"><label for="pm_hour">Saat</label><select id="pm_hour">${hrs.map(h=>`<option value="${h}">${h}:00</option>`).join('')}</select></div>
+  <div class="field" style="margin:0;"><label for="pm_hour">Saat</label><select id="pm_hour">${hrs.map(h=>`<option value="${h}">${plT(h)}</option>`).join('')}</select></div>
   <div class="field" style="margin:0;flex:1;min-width:140px;"><label for="pm_note">Not</label><input id="pm_note" maxlength="200"></div>
   <button class="btn primary" onclick="cPlManualSubmit()">Dersi ekle</button></div>
   <div id="pm_res" role="alert" style="font-size:12.5px;margin-top:8px;"></div></div>`;
@@ -6513,7 +6516,7 @@ function cNewItems(){
   }});
   const bySid={}; (DB.privateLessons||[]).forEach(p=>{ if(!p._stub&&p.addedBy==='coach'&&p.review==='pending'){ const k=p.sid||p.id; (bySid[k]=bySid[k]||[]).push(p); } });
   Object.keys(bySid).forEach(k=>{ const L=bySid[k], p=L[0], un=L.some(x=>x.unpackaged);
-    out.push({k:'pl',id:p.id,ids:L.map(x=>x.id),date:p.createdAt||'',text:`${coachName(p.coach)} ${L.length>1?PL_SIZE_LABEL[Math.min(3,L.length)].toLowerCase()+' ':''}özel ders ekledi: ${L.map(x=>athleteName(x.athlete)).join(' + ')} · ${fmtDate(p.date)} ${p.hour}:00`+(un?' (paketsiz)':''),detail:un?'Paketi olmayan sporcu var; ücreti sizin takip etmeniz gerekir.':''}); });
+    out.push({k:'pl',id:p.id,ids:L.map(x=>x.id),date:p.createdAt||'',text:`${coachName(p.coach)} ${L.length>1?PL_SIZE_LABEL[Math.min(3,L.length)].toLowerCase()+' ':''}özel ders ekledi: ${L.map(x=>athleteName(x.athlete)).join(' + ')} · ${fmtDate(p.date)} ${plT(p.hour)}`+(un?' (paketsiz)':''),detail:un?'Paketi olmayan sporcu var; ücreti sizin takip etmeniz gerekir.':''}); });
   return out.sort((x,y)=>String(y.date).localeCompare(String(x.date)));
 }
 { const _rd=cReviewDone; cReviewDone=function(k,id){ if(role!=='admin') return;
@@ -6653,7 +6656,7 @@ function plCancel(id){
   if(!p||!canCancelPL(p)) return;
   const sid=p.sid||p.id; const others=(DB.privateLessons||[]).filter(x=>!x._stub&&x.id!==p.id&&(x.sid||x.id)===sid&&x.coach===p.coach&&canCancelPL(x));
   openDrawerHtml(`<div style="padding:22px;"><h2 style="margin:0 0 4px;">Özel dersi iptal et</h2>
-   <div style="color:var(--muted);font-size:13.5px;margin-bottom:14px;">${escHtml(athleteName(p.athlete))} · ${fmtDate(p.date)} ${p.hour}:00-${p.hour+1}:00 · ${escHtml(coachName(p.coach))}</div>
+   <div style="color:var(--muted);font-size:13.5px;margin-bottom:14px;">${escHtml(athleteName(p.athlete))} · ${fmtDate(p.date)} ${plRng(p.hour)} · ${escHtml(coachName(p.coach))}</div>
    <div class="field"><label for="pc_reason">İptal nedeni</label><select id="pc_reason" onchange="plCancelReasonChanged()">${PL_CANCEL_REASONS.map(r=>`<option>${escHtml(r)}</option>`).join('')}</select></div>
    <div class="field"><label for="pc_note">Açıklama <span id="pc_req" style="color:var(--muted);font-weight:400;">(isteğe bağlı)</span></label><input id="pc_note" maxlength="150"></div>
    ${others.length?`<label style="display:flex;gap:8px;align-items:center;margin:8px 0;font-size:14px;"><input type="checkbox" id="pc_all"> Aynı oturumdaki diğer sporcular için de iptal et (${others.map(x=>escHtml(athleteName(x.athlete))).join(', ')})</label>`:''}
@@ -7032,7 +7035,7 @@ function cMyTodayHtml(){
     rows.push('<tr'+(kids?'':' class="rowlink" onclick="showGroupMembers(\''+g.id+'\')"')+'><td>'+escHtml(g.name)+(who?'<div style="font-size:12px;color:var(--muted);">'+who+'</div>':'')+'</td><td>'+gTimeOn(g,ds)+'</td><td>'+escHtml(gPoolOn(g,ds))+'</td><td>'+escHtml(cEffName(g,ds))+'</td></tr>');
   });
   (DB.privateLessons||[]).filter(l=>l.date===ds&&(l.status==='Onaylandı'||l.status==='Onay bekliyor')&&(kids?kids.some(k=>k.id===l.athlete):(role!=='coach'||l.coach===DB.currentUser.coachId))).forEach(l=>{
-    rows.push('<tr class="rowlink" onclick="cGoSchedToday()"><td>Özel ders'+(l.status==='Onay bekliyor'?' <span class="badge amber">onay bekliyor</span>':'')+(l.athlete?'<div style="font-size:12px;color:var(--muted);">'+escHtml(athleteName(l.athlete))+'</div>':'')+'</td><td>'+String(l.hour).padStart(2,'0')+':00</td><td>'+escHtml(l.pool||'')+'</td><td>'+escHtml(coachName(l.coach))+'</td></tr>');
+    rows.push('<tr class="rowlink" onclick="cGoSchedToday()"><td>Özel ders'+(l.status==='Onay bekliyor'?' <span class="badge amber">onay bekliyor</span>':'')+(l.athlete?'<div style="font-size:12px;color:var(--muted);">'+escHtml(athleteName(l.athlete))+'</div>':'')+'</td><td>'+plT(l.hour)+':00</td><td>'+escHtml(l.pool||'')+'</td><td>'+escHtml(coachName(l.coach))+'</td></tr>');
   });
   rows.sort((a,b)=>0);
   (DB.competitions||[]).filter(x=>x.date===ds).forEach(x=>notes.push('🏁 Yarış: <b>'+escHtml(x.name)+'</b>'+(x.city?' · '+escHtml(x.city):'')+(x.pool?' · '+escHtml(x.pool):'')));
@@ -7061,11 +7064,11 @@ function plEdit(id){
   const p=(DB.privateLessons||[]).find(x=>x.id===id); if(!p||!canEditPL(p)) return;
   const sid=p.sid||p.id; const sibs=(DB.privateLessons||[]).filter(x=>!x._stub&&x.id!==p.id&&(x.sid||x.id)===sid&&x.coach===p.coach&&x.date===p.date&&x.hour===p.hour&&canEditPL(x));
   const isAdmin=role==='admin'; const mStart=ymd(new Date(new Date().getFullYear(),new Date().getMonth(),1));
-  const hrs=[]; for(let h=PL_FIRST;h<=PL_LAST;h++) hrs.push(h);
+  const hrs=[]; for(let h=PL_FIRST;h<=PL_LAST;h+=0.5) hrs.push(h);
   openDrawerHtml(`<div style="padding:22px;"><h2 style="margin:0 0 4px;">Özel dersi düzenle</h2>
-   <div style="color:var(--muted);font-size:13.5px;margin-bottom:14px;">${[p].concat(sibs).map(x=>escHtml(athleteName(x.athlete))).join(', ')} · şimdiki: ${fmtDate(p.date)} ${p.hour}:00-${p.hour+1}:00 · ${escHtml(coachName(p.coach))}</div>
+   <div style="color:var(--muted);font-size:13.5px;margin-bottom:14px;">${[p].concat(sibs).map(x=>escHtml(athleteName(x.athlete))).join(', ')} · şimdiki: ${fmtDate(p.date)} ${plRng(p.hour)} · ${escHtml(coachName(p.coach))}</div>
    <div class="field"><label for="pe_date">Yeni tarih</label><input type="date" id="pe_date" value="${p.date}" ${isAdmin?'':'min="'+mStart+'"'}></div>
-   <div class="field"><label for="pe_hour">Yeni saat</label><select id="pe_hour">${hrs.map(h=>`<option value="${h}" ${h===p.hour?'selected':''}>${h}:00-${h+1}:00</option>`).join('')}</select></div>
+   <div class="field"><label for="pe_hour">Yeni saat</label><select id="pe_hour">${hrs.map(h=>`<option value="${h}" ${h===p.hour?'selected':''}>${plRng(h)}</option>`).join('')}</select></div>
    ${isAdmin?`<div class="field"><label for="pe_coach">Antrenör</label><select id="pe_coach">${DB.coaches.map(c=>`<option value="${escHtml(c.id)}" ${c.id===p.coach?'selected':''}>${escHtml(c.name)}</option>`).join('')}</select></div>`:''}
    <div class="field"><label for="pe_why">Değişiklik nedeni</label><select id="pe_why">${PL_EDIT_REASONS.map(r=>`<option>${escHtml(r)}</option>`).join('')}</select></div>
    ${sibs.length?`<div style="font-size:13px;color:var(--muted);margin:6px 0;">Bu oturuma katılan ${sibs.map(x=>escHtml(athleteName(x.athlete))).join(', ')} dersi de birlikte taşınır.</div>`:''}
@@ -7076,14 +7079,14 @@ function plEdit(id){
 function plEditApply(id,ds,h,coachArg,why){
   const p=(DB.privateLessons||[]).find(x=>x.id===id); if(!p||!canEditPL(p)) return {ok:false,errors:['Bu ders düzenlenemez.']};
   const isAdmin=role==='admin'; const coach=isAdmin?(coachArg||p.coach):p.coach;
-  h=parseInt(h,10); if(!(h>=PL_FIRST&&h<=PL_LAST)) return {ok:false,errors:['Saat geçersiz.']};
+  h=parseFloat(h); if(!(h>=PL_FIRST&&h<=PL_LAST&&Number.isInteger(h*2))) return {ok:false,errors:['Saat geçersiz.']};
   if(!DB.coaches.some(c=>c.id===coach)) return {ok:false,errors:['Antrenör geçersiz.']};
   if(!PL_EDIT_REASONS.includes(why)) why='Diğer';
   if(ds===p.date&&h===p.hour&&coach===p.coach) return {ok:false,errors:['Tarih, saat veya antrenörde bir değişiklik yok.']};
   const monthStart=ymd(new Date(new Date().getFullYear(),new Date().getMonth(),1));
   if(!isAdmin&&ds<monthStart) return {ok:false,errors:['Antrenör yalnızca bu ay içindeki bir zamana taşıyabilir. Önceki aylar için yönetici ile görüşün.']};
   const sid=p.sid||p.id; const list=[p].concat((DB.privateLessons||[]).filter(x=>!x._stub&&x.id!==p.id&&(x.sid||x.id)===sid&&x.coach===p.coach&&x.date===p.date&&x.hour===p.hour&&canEditPL(x)));
-  const w=parseYmd(ds); w.setHours(h,0,0,0); const pastSlot=w<=new Date();
+  const w=parseYmd(ds); plSetH(w,h); const pastSlot=w<=new Date();
   window.__plPast=true; window.__plPool=p.pool||null; window.__plNoCap=isAdmin||pastSlot; let bad0=null;
   try{ for(const x of list){ const bad=plSlotProblem(x.athlete,coach,ds,h); if(bad){ bad0='Taşınamadı ('+athleteName(x.athlete)+'): '+bad+'.'; break; } } } finally{ window.__plPast=false; window.__plPool=null; window.__plNoCap=false; }
   if(bad0) return {ok:false,errors:[bad0]};
@@ -7755,7 +7758,7 @@ function coachProfile(id){
   const t=todayStr(), ym=ymOf(t); let prog=[];
   for(let i=0;i<7;i++){ const ds=fbAddDays(t,i);
     DB.groups.forEach(g=>{ if(!groupOnDay(g,ds)) return; const e=effCoach(g,ds); if(e===id||g.assistant===id){ const b=gBlockOn(g,ds); prog.push({ds,min:b?gBlockMin(b)[0]:0,txt:escHtml(gTimeOn(g,ds))+' · '+escHtml(g.name)+' · '+escHtml(gPoolOn(g,ds))+(e!==id?' (yardımcı)':'')+(e!==gCoachOn(g,ds)?' · yerine':''),canc:gCancelled(g,ds)}); } });
-    (DB.privateLessons||[]).filter(p=>!p._stub&&p.coach===id&&p.date===ds&&p.status==='Onaylandı').forEach(p=>prog.push({ds,min:p.hour*60,txt:String(p.hour).padStart(2,'0')+':00 · Özel ders · '+escHtml(lessonPool(p)||''),canc:false}));
+    (DB.privateLessons||[]).filter(p=>!p._stub&&p.coach===id&&p.date===ds&&p.status==='Onaylandı').forEach(p=>prog.push({ds,min:p.hour*60,txt:plT(p.hour)+':00 · Özel ders · '+escHtml(lessonPool(p)||''),canc:false}));
   }
   prog.sort((a,b)=>a.ds.localeCompare(b.ds)||a.min-b.min);
   let canc=0; DB.groups.forEach(g=>monthDays(ym).forEach(ds=>{ if(groupOnDay(g,ds)&&gCancelled(g,ds)&&gCoachOn(g,ds)===id) canc++; }));
@@ -8245,7 +8248,7 @@ function renderDailyLessons(c){
    <div class="field" style="margin:0;"><label for="dl_p">Havuz</label><select id="dl_p" onchange="dlSel.pool=this.value;renderDailyLessons($('#content'))"><option value="">Tüm havuzlar</option>${all.map(pn=>`<option value="${escHtml(pn)}"${pn===dlSel.pool?' selected':''}>${escHtml(pn)}</option>`).join('')}</select></div></div>
   <div class="grid kpi">${kpi('Özel ders',pv.length)}${kpi('Grup dersi',doneG.length)}${kpi('Grup katılımı',part+' öğrenci')}${kpi('İptal edilen',gr.length-doneG.length)}</div>
   <div class="section-title">Özel dersler</div><div class="card" style="padding:0;overflow-x:auto;"><table><thead><tr><th>Saat</th><th>Eğitmen</th><th>Öğrenci</th><th>Tür</th><th>Paket sırası</th><th>Havuz</th></tr></thead><tbody>
-  ${pv.map(x=>`<tr><td>${String(x.hour).padStart(2,'0')}:00</td><td><b>${escHtml(coachName(x.coach))}</b></td><td>${x.aths.map(a=>escHtml(a.name)).join('<br>')}</td><td>${escHtml(PL_SIZE_LABEL[x.size]||'')}</td><td>${x.aths.map(a=>a.idx?`<b>${a.idx.n}</b> / ${a.idx.total} <span style="color:var(--muted);font-size:12px;">${a.idx.total}'lik paket</span>`:'<span style="color:var(--muted);">Paketsiz</span>').join('<br>')}</td><td>${escHtml(x.pool)}</td></tr>`).join('')||'<tr><td colspan="6"><div class="empty">Bu gün özel ders yok</div></td></tr>'}</tbody></table></div>
+  ${pv.map(x=>`<tr><td>${plT(x.hour)}:00</td><td><b>${escHtml(coachName(x.coach))}</b></td><td>${x.aths.map(a=>escHtml(a.name)).join('<br>')}</td><td>${escHtml(PL_SIZE_LABEL[x.size]||'')}</td><td>${x.aths.map(a=>a.idx?`<b>${a.idx.n}</b> / ${a.idx.total} <span style="color:var(--muted);font-size:12px;">${a.idx.total}'lik paket</span>`:'<span style="color:var(--muted);">Paketsiz</span>').join('<br>')}</td><td>${escHtml(x.pool)}</td></tr>`).join('')||'<tr><td colspan="6"><div class="empty">Bu gün özel ders yok</div></td></tr>'}</tbody></table></div>
   <div class="section-title">Grup dersleri</div><div class="card" style="padding:0;overflow-x:auto;"><table><thead><tr><th>Saat</th><th>Grup</th><th>Havuz</th><th>Eğitmen</th><th>Katılan / Kayıtlı</th></tr></thead><tbody>
   ${gr.map(x=>`<tr${x.canc?' style="opacity:.6;"':''}${(!(DB.currentUser&&DB.currentUser.accountantId)&&role==='admin')?` class="rowlink" onclick="showGroupSession('${x.g.id}','${dlSel.ds}')"`:''}><td>${escHtml(x.time)}</td><td>${escHtml(x.g.name)}${gIsTeam(x.g)?' <span class="badge">Takım</span>':''}${x.merged?' <span class="badge">Birleşik</span>':''}</td><td>${escHtml(x.pool)}</td><td>${escHtml(coachName(x.coach))}${x.second?' <span style="color:var(--muted);font-size:12px;">(tek ücret)</span>':''}</td><td>${x.canc?'<span class="badge amber">İptal</span>':x.logged?`<b>${x.present}</b> / ${x.roster}${attWhoShort(x.g.id,dlSel.ds)}`:(x.future?'<span style="color:var(--muted);">Henüz yapılmadı</span>':`<span style="color:var(--red);">Yoklama alınmadı</span> (${x.roster} kayıtlı)`)}</td></tr>`).join('')||'<tr><td colspan="5"><div class="empty">Bu gün grup dersi yok</div></td></tr>'}</tbody></table></div>
   <div class="note-banner" style="margin-top:14px;font-size:12.5px;">Katılan sayısı: yoklamada Katıldı, Geç geldi ve Telafi işaretlenenler. Paket sırası, paketin onaylı dersleri tarih sırasına göre sayılarak bulunur.</div>`;
@@ -8266,7 +8269,7 @@ function mlCsvCell(v){ v=String(v==null?'':v); return /[";\n]/.test(v)?'"'+v.rep
 function mlCsv(){
   const m=accMe(); const all=accPoolNames(); const pools=mlSel.pool?[mlSel.pool]:all; const d=mlData(mlSel.ym,pools);
   const rows=[['Tür','Tarih','Saat','Havuz','Eğitmen','Grup / Öğrenci','Ders türü','Paket sırası','Katılan','Kayıtlı','Durum']];
-  d.priv.forEach(x=>x.aths.forEach(a=>rows.push(['Özel',x.ds,String(x.hour).padStart(2,'0')+':00',x.pool,coachName(x.coach),a.name,PL_SIZE_LABEL[x.size]||'',a.idx?a.idx.n+'/'+a.idx.total:'Paketsiz','','',x.done?'Yapıldı':'Planlı'])));
+  d.priv.forEach(x=>x.aths.forEach(a=>rows.push(['Özel',x.ds,plT(x.hour),x.pool,coachName(x.coach),a.name,PL_SIZE_LABEL[x.size]||'',a.idx?a.idx.n+'/'+a.idx.total:'Paketsiz','','',x.done?'Yapıldı':'Planlı'])));
   d.grp.forEach(x=>rows.push(['Grup',x.ds,x.time,x.pool,coachName(x.coach),x.g.name,gIsTeam(x.g)?'Takım':'Grup','',x.canc||!x.logged?'':x.present,x.roster,x.canc?'İptal':x.logged?'Yapıldı':(x.future?'Planlı':'Yoklama yok')+(x.second?' (birleşik, tek ücret)':'')]));
   const csv='﻿'+rows.map(r=>r.map(mlCsvCell).join(';')).join('\r\n');
   try{ const u=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'})); const l=document.createElement('a'); l.href=u; l.download='ders-raporu-'+mlSel.ym+'.csv'; document.body.appendChild(l); l.click(); setTimeout(()=>{ URL.revokeObjectURL(u); l.remove(); },500); }catch(e){ alert('İndirilemedi.'); }
@@ -8298,7 +8301,7 @@ function renderMonthlyLessons(c){
   <div class="section-title">Grup özeti</div><div class="card" style="padding:0;overflow-x:auto;"><table><thead><tr><th>Grup</th><th>Havuz</th><th>Planlanan</th><th>Yapılan</th><th>İptal</th><th>Kayıtlı</th><th>Ortalama katılım</th></tr></thead><tbody>
   ${gr.map(r=>`<tr><td>${escHtml(r.g.name)}</td><td>${escHtml(r.pool)}</td><td>${r.plan}</td><td>${r.held}</td><td>${r.canc}</td><td>${r.roster}</td><td>${r.logged?(r.stud/r.logged).toFixed(1):'—'}</td></tr>`).join('')||'<tr><td colspan="7"><div class="empty">Grup dersi yok</div></td></tr>'}</tbody></table></div>
   <div class="section-title">Özel ders listesi (gün gün)</div><div class="card" style="padding:0;overflow-x:auto;"><table><thead><tr><th>Tarih</th><th>Saat</th><th>Eğitmen</th><th>Öğrenci</th><th>Tür</th><th>Paket sırası</th><th>Havuz</th><th>Durum</th></tr></thead><tbody>
-  ${d.priv.map(x=>`<tr><td>${escHtml(fmtDate(x.ds))}</td><td>${String(x.hour).padStart(2,'0')}:00</td><td>${escHtml(coachName(x.coach))}</td><td>${x.aths.map(a=>escHtml(a.name)).join('<br>')}</td><td>${escHtml(PL_SIZE_LABEL[x.size]||'')}</td><td>${x.aths.map(a=>a.idx?`${a.idx.n} / ${a.idx.total}`:'Paketsiz').join('<br>')}</td><td>${escHtml(x.pool)}</td><td>${x.done?'Yapıldı':'Planlı'}</td></tr>`).join('')||'<tr><td colspan="8"><div class="empty">Bu ay özel ders yok</div></td></tr>'}</tbody></table></div>
+  ${d.priv.map(x=>`<tr><td>${escHtml(fmtDate(x.ds))}</td><td>${plT(x.hour)}:00</td><td>${escHtml(coachName(x.coach))}</td><td>${x.aths.map(a=>escHtml(a.name)).join('<br>')}</td><td>${escHtml(PL_SIZE_LABEL[x.size]||'')}</td><td>${x.aths.map(a=>a.idx?`${a.idx.n} / ${a.idx.total}`:'Paketsiz').join('<br>')}</td><td>${escHtml(x.pool)}</td><td>${x.done?'Yapıldı':'Planlı'}</td></tr>`).join('')||'<tr><td colspan="8"><div class="empty">Bu ay özel ders yok</div></td></tr>'}</tbody></table></div>
   <div class="section-title">Grup ders listesi (gün gün)</div><div class="card" style="padding:0;overflow-x:auto;"><table><thead><tr><th>Tarih</th><th>Saat</th><th>Grup</th><th>Havuz</th><th>Eğitmen</th><th>Katılan / Kayıtlı</th></tr></thead><tbody>
   ${d.grp.map(x=>`<tr${x.canc?' style="opacity:.6;"':''}><td>${escHtml(fmtDate(x.ds))}</td><td>${escHtml(x.time)}</td><td>${escHtml(x.g.name)}${gIsTeam(x.g)?' <span class="badge">Takım</span>':''}${x.merged?' <span class="badge">Birleşik</span>':''}</td><td>${escHtml(x.pool)}</td><td>${escHtml(coachName(x.coach))}${x.second?' <span style="color:var(--muted);font-size:12px;">(tek ücret)</span>':''}</td><td>${x.canc?'<span class="badge amber">İptal</span>':x.logged?`<b>${x.present}</b> / ${x.roster}`:(x.future?'<span style="color:var(--muted);">Planlı</span>':'<span style="color:var(--red);">Yoklama yok</span>')}</td></tr>`).join('')||'<tr><td colspan="6"><div class="empty">Bu ay grup dersi yok</div></td></tr>'}</tbody></table></div>`;
 }
@@ -8322,7 +8325,7 @@ function lrPending(){
   const seen={};
   (DB.privateLessons||[]).filter(p=>!p._stub&&p.status==='Onaylandı'&&aid.indexOf(p.athlete)>-1&&p.date>=from&&p.date<=t&&(p.date<t||(p.hour+1)*60<=lrNowMin())).forEach(p=>{
     const ref=p.sid||p.id, id='lr_'+p.athlete+'_p_'+ref; if(done.has(id)||seen[id]) return; seen[id]=1;
-    out.push({id,kind:'private',ref,athlete:p.athlete,date:p.date,when:String(p.hour).padStart(2,'0')+':00',coach:p.coach,pool:lessonPool(p),group:'',title:'Özel ders'}); });
+    out.push({id,kind:'private',ref,athlete:p.athlete,date:p.date,when:plT(p.hour),coach:p.coach,pool:lessonPool(p),group:'',title:'Özel ders'}); });
   ath.forEach(a=>{ for(let n=0;n<=LR_DAYS;n++){ const ds=fbAddDays(t,-n); const gid=cGrpAt(a,ds); const g=DB.groups.find(x=>x.id===gid); if(!g||!groupOnDay(g,ds)||gCancelled(g,ds)||cFrozenOn(a,ds)) continue;
       if(ds===t){ const m=groupMinutes(g,ds); if(m[1]>lrNowMin()) continue; }
       const st=((DB.attendanceLog||{})[g.id+'|'+ds]||{})[a.id]; if(['Gelmedi','İzinli','Hastalık'].indexOf(st)>-1) continue;
@@ -9496,7 +9499,7 @@ function plsList(){
 function plsDetail(pid){
   const r=plsRows().find(x=>x.p.id===pid); if(!r) return; const t=todayStr(); const adm=role==='admin';
   openDrawerHtml(`<div class="drawer-head"><div><div style="font-weight:800;font-size:16px;">${escHtml(r.a.name)}</div><div style="font-size:12.5px;color:var(--muted);">${escHtml(r.p.pool||'')} · ${escHtml(PL_SIZE_LABEL[r.p.size||1]||'')} · ${r.p.hours} ders · yapılan ${r.done} · planlı ${r.planned} · <b>kalan ${r.left}</b></div></div><button class="close-x" onclick="closeDrawer()">✕</button></div>
-  <div class="drawer-body" style="padding-top:14px;">${r.ls.length?r.ls.slice().sort((x,y)=>(x.date+String(x.hour).padStart(2,'0'))<(y.date+String(y.hour).padStart(2,'0'))?-1:1).map((l,i)=>`<div style="display:flex;justify-content:space-between;gap:8px;font-size:13px;padding:6px 0;border-bottom:1px solid var(--line);"><span>${i+1}. ${escHtml(fmtDate(l.date))} ${String(l.hour).padStart(2,'0')}:00${adm?' · '+escHtml(coachName(l.coach)):''}</span><span class="badge ${l.status==='Onay bekliyor'?'amber':l.date<=t?'green':'aqua'}">${l.status==='Onay bekliyor'?'Onay bekliyor':l.date<=t?'Yapıldı':'Planlı'}</span></div>`).join(''):'<div class="empty">Bu pakette henüz ders yok</div>'}</div>`);
+  <div class="drawer-body" style="padding-top:14px;">${r.ls.length?r.ls.slice().sort((x,y)=>(x.date+plT(x.hour))<(y.date+plT(y.hour))?-1:1).map((l,i)=>`<div style="display:flex;justify-content:space-between;gap:8px;font-size:13px;padding:6px 0;border-bottom:1px solid var(--line);"><span>${i+1}. ${escHtml(fmtDate(l.date))} ${plT(l.hour)}:00${adm?' · '+escHtml(coachName(l.coach)):''}</span><span class="badge ${l.status==='Onay bekliyor'?'amber':l.date<=t?'green':'aqua'}">${l.status==='Onay bekliyor'?'Onay bekliyor':l.date<=t?'Yapıldı':'Planlı'}</span></div>`).join(''):'<div class="empty">Bu pakette henüz ders yok</div>'}</div>`);
 }
 /* ============ GRUP ÜYELİĞİ BİTECEK / SON DERSLERİ KALAN SPORCULAR ============ */
 TITLES.expiring='Üyeliği Bitecek Sporcular';
@@ -9717,7 +9720,7 @@ function apkgCancelLessons(pid,athId){
     const all=(DB.privateLessons||[]).filter(l=>!l._stub&&l.athlete===a.id);
     if(!pks.length&&!all.length) return h; const t=todayStr();
     const st=l=>l.status==='İptal'||l.status==='Reddedildi'?['İptal','grey']:l.status==='Onay bekliyor'?['Onay bekliyor','amber']:(l.date<=t?['Yapıldı','green']:['Planlı','aqua']);
-    const lessonRows=ls=>ls.slice().sort((x,y)=>(x.date+String(x.hour).padStart(2,'0'))<(y.date+String(y.hour).padStart(2,'0'))?-1:1).map((l,i)=>{ const b=st(l); return `<tr${b[0]==='İptal'?' style="opacity:.55;"':''}><td>${escHtml(fmtDate(l.date))}</td><td>${String(l.hour).padStart(2,'0')}:00</td><td>${escHtml(coachName(l.coach))}</td><td><span class="badge ${b[1]}">${b[0]}</span>${l.reason&&b[0]==='İptal'?`<div style="font-size:11px;color:var(--muted);">${escHtml(l.reason)}</div>`:''}</td></tr>`; }).join('');
+    const lessonRows=ls=>ls.slice().sort((x,y)=>(x.date+plT(x.hour))<(y.date+plT(y.hour))?-1:1).map((l,i)=>{ const b=st(l); return `<tr${b[0]==='İptal'?' style="opacity:.55;"':''}><td>${escHtml(fmtDate(l.date))}</td><td>${plT(l.hour)}:00</td><td>${escHtml(coachName(l.coach))}</td><td><span class="badge ${b[1]}">${b[0]}</span>${l.reason&&b[0]==='İptal'?`<div style="font-size:11px;color:var(--muted);">${escHtml(l.reason)}</div>`:''}</td></tr>`; }).join('');
     const used=new Set(); let out='<div class="section-title" style="margin-top:18px;">Özel ders paketleri</div>';
     pks.forEach(p=>{ const ls=all.filter(l=>l.pkg===p.id); ls.forEach(l=>used.add(l.id)); const act=ls.filter(l=>l.status==='Onaylandı'||l.status==='Onay bekliyor');
       const done=act.filter(l=>l.status==='Onaylandı'&&l.date<=t).length, planned=act.length-done;
@@ -10114,7 +10117,7 @@ function coachTodayCard(){
     const act=canc?'<span class="badge red">İptal</span>':taken?`<button class="btn sm ghost" ${canAtt?`onclick="attQuick('${g.id}')"`:'disabled'}>✓ Alındı</button>`:(canAtt?`<button class="btn sm primary" onclick="attQuick('${g.id}')">Yoklama al</button>`:'<span class="badge amber">Bekliyor</span>');
     return `<div style="display:flex;gap:10px;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--line);flex-wrap:wrap;"><div><b>${escHtml(gTimeOn(g,ds))}</b> · ${escHtml(g.name)}<div style="font-size:12px;color:var(--muted);">${escHtml(gPoolOn(g,ds))}${n!==''?' · '+n+' sporcu':''}${late?' · <span style="color:var(--red);font-weight:700;">yoklama alınmadı</span>':''}${absnTodayTxt(g.id,ds)}</div></div>${act}</div>`; }).join('');
   const pl=(DB.privateLessons||[]).filter(l=>l.date===ds&&l.status==='Onaylandı'&&!l._stub&&(!me||l.coach===me||window.__asst)).sort((a,b)=>a.hour-b.hour);
-  const plh=pl.length?`<div style="padding:10px 0;border-bottom:1px solid var(--line);font-size:13.5px;">🏊 <b>Özel ders (${pl.length}):</b> ${pl.map(l=>String(l.hour).padStart(2,'0')+':00 '+escHtml((athleteName(l.athlete)||'').split(' ')[0])).join(' · ')}</div>`:'';
+  const plh=pl.length?`<div style="padding:10px 0;border-bottom:1px solid var(--line);font-size:13.5px;">🏊 <b>Özel ders (${pl.length}):</b> ${pl.map(l=>plT(l.hour)+':00 '+escHtml((athleteName(l.athlete)||'').split(' ')[0])).join(' · ')}</div>`:'';
   let mk=[]; try{ mk=visibleMakeups().filter(m=>m.planDate===ds&&m.status!=='Tamamlandı'&&m.status!=='İptal'); }catch(e){}
   const mkh=mk.length?`<div style="padding:10px 0;font-size:13.5px;">🔁 <b>Telafi:</b> ${mk.map(m=>escHtml(athleteName(m.athlete))).join(', ')}</div>`:'';
   return `<div class="card" style="margin-top:14px;"><div class="section-title" style="margin-top:0;">Bugün · ${escHtml(fmtDate(ds))}</div>${rows||''}${plh}${mkh}${(!rows&&!plh&&!mkh)?'<div class="empty">Bugün dersiniz yok</div>':''}</div>`;
@@ -10458,7 +10461,7 @@ function renderPlCancels(c){
       <td>${Object.keys(rc).map(k=>`<span class="badge grey" style="margin:0 4px 2px 0;">${escHtml(k)} · ${rc[k]}</span>`).join('')||'<span style="color:var(--muted)">—</span>'}</td></tr>`; }).join('')||'<tr><td colspan="5" style="color:var(--muted);padding:16px;">Bu dönemde özel ders kaydı yok.</td></tr>'}
     </tbody></table></div><div style="font-size:12px;color:var(--muted);margin-top:6px;">Bir antrenöre tıklayınca aşağıdaki liste sadece onun iptallerini gösterir. Tekrar tıklayınca kalkar.</div>`;
   }
-  const list=D.can.filter(p=>isCoach||!pcSel.coach||p.coach===pcSel.coach).slice().sort((a,b)=>(b.date+String(b.hour).padStart(2,'0')).localeCompare(a.date+String(a.hour).padStart(2,'0')));
+  const list=D.can.filter(p=>isCoach||!pcSel.coach||p.coach===pcSel.coach).slice().sort((a,b)=>(b.date+plT(b.hour)).localeCompare(a.date+plT(a.hour)));
   c.innerHTML=`<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px;">
     <button class="btn sm ${pcSel.mode==='week'?'primary':''}" onclick="pcSet('mode','week')">Haftalık</button><button class="btn sm ${pcSel.mode==='month'?'primary':''}" onclick="pcSet('mode','month')">Aylık</button>
     <span style="flex:1"></span><button class="btn sm" onclick="pcSet('off',${pcSel.off-1})" aria-label="Önceki">←</button><b style="min-width:150px;text-align:center;">${escHtml(R.label)}</b><button class="btn sm" onclick="pcSet('off',${pcSel.off+1})" aria-label="Sonraki">→</button>${pcSel.off?`<button class="btn sm" onclick="pcSet('off',0)">Bugün</button>`:''}</div>
@@ -10469,7 +10472,7 @@ function renderPlCancels(c){
   ${tbl}
   <div class="section-title">İptal edilen dersler${!isCoach&&pcSel.coach?' · '+escHtml(coachName(pcSel.coach)):''} (${list.length})</div>
   <div class="card" style="padding:0;overflow:auto;"><table><thead><tr><th>Ders tarihi</th><th>Saat</th><th>Sporcu</th>${isCoach?'':'<th>Antrenör</th>'}<th>Neden</th><th>İptal eden</th><th>İptal günü</th></tr></thead><tbody>
-  ${list.map(p=>`<tr><td>${escHtml(fmtDate(p.date))}</td><td>${p.hour}:00</td><td>${escHtml(athleteName(p.athlete))}</td>${isCoach?'':`<td>${escHtml(coachName(p.coach))}</td>`}<td>${escHtml(p.reason||'—')}</td><td>${pcWho(p)}</td><td>${p.decidedAt?escHtml(fmtDate(p.decidedAt)):'—'}</td></tr>`).join('')||`<tr><td colspan="7" style="color:var(--muted);padding:16px;">Bu dönemde iptal yok.</td></tr>`}
+  ${list.map(p=>`<tr><td>${escHtml(fmtDate(p.date))}</td><td>${plT(p.hour)}</td><td>${escHtml(athleteName(p.athlete))}</td>${isCoach?'':`<td>${escHtml(coachName(p.coach))}</td>`}<td>${escHtml(p.reason||'—')}</td><td>${pcWho(p)}</td><td>${p.decidedAt?escHtml(fmtDate(p.decidedAt)):'—'}</td></tr>`).join('')||`<tr><td colspan="7" style="color:var(--muted);padding:16px;">Bu dönemde iptal yok.</td></tr>`}
   </tbody></table></div>
   ${D.wrong?`<div style="font-size:12px;color:var(--muted);margin-top:6px;">"Yanlış girilmiş kayıt" nedeniyle iptal edilen ${D.wrong} kayıt sayıma katılmadı.</div>`:''}`;
 }
