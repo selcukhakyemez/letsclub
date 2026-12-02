@@ -10509,8 +10509,8 @@ function efCalcAll(to,fastDays,slowDays){
   S.forEach(s=>{ if(s.eff){ const r=co(s.eff); r.hours+=s.h; r.planned++; if(s.ds<t){ r.att.t++; const k=s.g.id+'|'+s.ds; const rec=DB.attendanceLog[k]; if(rec&&Object.keys(rec).length){ r.att.d++; Object.keys(rec).forEach(a=>{ r.pres.t++; if(ATT_PRESENT.indexOf(rec[a])>-1) r.pres.p++; }); } } }
     (DB.dayHelpers||[]).filter(h=>h.group===s.g.id&&h.date===s.ds&&h.coach&&h.coach!==s.eff).forEach(h=>{ co(h.coach).hours+=s.h*0.5; }); });
   const seen={}; (DB.privateLessons||[]).forEach(p=>{ if(p._stub||p.status!=='Onaylandı'||p.date<from||p.date>to||p.date>t) return; const k=(p.sid||p.id)+'|'+p.coach; if(seen[k]) return; seen[k]=1; const r=co(p.coach); r.hours+=1; r.planned++; });
-  (DB.privateLessons||[]).forEach(p=>{ if(p._stub||p.status!=='İptal'||p.date<from||p.date>to) return; if(String(p.reason||'').indexOf('Antrenör mazereti')===0) co(p.coach).inc++; });
-  (DB.coachSwaps||[]).forEach(s=>{ if(s.date>=from&&s.date<=to&&s.orig) co(s.orig).inc++; });
+  const mStart=to.slice(0,7)+'-01'; /* özel ders iptalleri takvim ayı bazında; hoca değişimi puana yansımaz */
+  (DB.privateLessons||[]).forEach(p=>{ if(p._stub||p.status!=='İptal'||p.date<mStart||p.date>to) return; if(String(p.reason||'').indexOf('Antrenör mazereti')===0) co(p.coach).inc++; });
   const active=Object.keys(res).filter(id=>res[id].hours>0), nd=fastDays;
   const avgH=active.length?active.reduce((a,id)=>a+res[id].hours,0)/active.length:0;
   const rows=lrAdminRows(), isl=(DB.levelLog||[]);
