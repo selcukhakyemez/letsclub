@@ -10975,6 +10975,36 @@ renderDashboard=function(c){
   try{ if(role==='admin'&&efReal()){ const m=missingAttendance(14).filter(x=>effCoach(x.g,x.ds)===ADM_COACH_ID);
     if(m.length) c.insertAdjacentHTML('afterbegin',`<div class="card" style="margin-bottom:16px;border-left:4px solid var(--aqua);"><div style="font-weight:800;margin-bottom:6px;">Yönetici olarak girdiğiniz dersler — yoklama bekliyor: ${m.length}</div>${m.slice(0,10).map(x=>`<div class="rowlink" role="button" tabindex="0" style="font-size:13px;padding:6px 8px;cursor:pointer;border-radius:8px;display:flex;justify-content:space-between;gap:8px;" onclick="gsTakeAtt('${x.g.id}','${x.ds}')" onkeydown="if(event.key==='Enter')gsTakeAtt('${x.g.id}','${x.ds}')"><span><b>${escHtml(fmtDate(x.ds))}</b> · ${escHtml(_gTimeOn4(x.g,x.ds))} · ${escHtml(x.g.name)}</span><span style="color:var(--aqua);font-weight:700;">Yoklama al ›</span></div>`).join('')}${m.length>10?`<div style="font-size:12px;color:var(--muted);">+${m.length-10} ders daha</div>`:''}</div>`); } }catch(e){ console.error(e); }
 };
+/* ============ Yerine hoca seçerken müsait antrenörler ============ */
+function cvBusyReason(cid,g,dates,leaveId){
+  for(let i=0;i<dates.length;i++){ const ds=dates[i]; if(!groupOnDay(g,ds)||gCancelled(g,ds)) continue; const m=groupMinutes(g,ds);
+    if((DB.coachLeaves||[]).some(x=>x.id!==leaveId&&x.coach===cid&&lcCovers(x,ds))) return fmtDate(ds)+' izinli';
+    const b=coachBusyInfo(cid,ds,m[0],m[1],g.id); if(b) return fmtDate(ds)+' '+(b.type==='group'?groupName(b.ref)+' dersinde':'özel derste'); }
+  return null;
+}
+function cvFill(sel,g,dates,leaveId,excl,suffix){
+  if(!sel||!g) return; const cur=sel.value, first=sel.options[0]?sel.options[0].outerHTML:'';
+  const ok=[], no=[];
+  (DB.coaches||[]).forEach(x=>{ if(excl.indexOf(x.id)>-1) return; const r=cvBusyReason(x.id,g,dates,leaveId); (r?no:ok).push([x,r]); });
+  sel.innerHTML=first+(ok.length?`<optgroup label="Müsait antrenörler">${ok.map(([x])=>`<option value="${escHtml(x.id)}">${escHtml(x.name)}${suffix||''}</option>`).join('')}</optgroup>`:'<option value="" disabled>Müsait antrenör yok</option>')
+    +(no.length?`<optgroup label="Müsait değil">${no.map(([x,r])=>`<option value="${escHtml(x.id)}" disabled>${escHtml(x.name)} — ${escHtml(r)}</option>`).join('')}</optgroup>`:'');
+  if(cur&&ok.some(([x])=>x.id===cur)) sel.value=cur;
+}
+function cvSw(){
+  const sel=document.getElementById('sw_c'); if(!sel) return; const g=DB.groups.find(x=>x.id===cV('sw_g')), ds=cV('sw_d');
+  if(!g||!ds||!groupOnDay(g,ds)) return;
+  cvFill(sel,g,[ds],null,[gCoachOn(g,ds)]);
+}
+function cvEnhance(){
+  if(role!=='admin') return;
+  Array.from(document.querySelectorAll('select[id^="lcs_"]')).forEach(sel=>{
+    const l=(DB.coachLeaves||[]).find(x=>sel.id.indexOf('lcs_'+x.id+'_')===0); if(!l) return;
+    const g=DB.groups.find(x=>x.id===sel.id.slice(('lcs_'+l.id+'_').length)); if(!g) return;
+    cvFill(sel,g,lcRange(l.from,l.to).filter(ds=>groupOnDay(g,ds)),l.id,[l.coach],' ile değiştir'); });
+  ['sw_g','sw_d'].forEach(id=>{ const e=document.getElementById(id); if(e&&!e.__cv){ e.__cv=1; e.addEventListener('change',cvSw); } });
+  cvSw();
+}
+const _rl59=renderLeaves; renderLeaves=function(c){ _rl59.apply(this,arguments); try{ cvEnhance(); }catch(e){ console.error(e); } };
 /* ============ INIT ============ */
 boot();
 </script>
