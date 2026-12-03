@@ -629,7 +629,7 @@ function render(){
   const fns={dashboard:renderDashboard,athletes:renderAthletes,parents:renderParents,groups:renderGroups,
     schedule:renderSchedule,trainplan:renderTrainPlan,weekly:renderWeekly,makeups:renderMakeups,times:renderTimes,levels:renderLevels,attendance:renderAttendance,development:renderDevelopment,competitions:renderCompetitions,
     crm:renderCRM,coaches:renderCoaches,payments:renderPayments,announcements:renderAnnouncements,tickets:renderTickets,
-    absences:(c=>renderAbsences(c)),reports:renderReports,settings:renderSettings,ai:renderAI,approvals:renderApprovals,insights:renderInsights,rentals:renderRentals,extpk:(c=>renderExtPk(c)),plsum:(c=>renderPlSummary(c)),expiring:(c=>renderExpiring(c)),agecats:(c=>renderAgeCats(c)),branchrep:(c=>renderBranchRep(c)),home:(c=>renderHome(c)),plfin:(c=>renderPlFin(c)),yearly:(c=>renderYearly(c)),myyear:(c=>renderMyYear(c)),guide:(c=>renderGuide(c)),effscore:(c=>renderEffScore(c)),plcancels:(c=>renderPlCancels(c)),daychanges:(c=>renderDayChanges(c)),summary:(c=>renderDashboard(c)),hub_sporcular:(c=>renderHub(c,'sporcular')),hub_dersler:(c=>renderHub(c,'dersler')),hub_gelisim:(c=>renderHub(c,'gelisim')),hub_antrenorler:(c=>renderHub(c,'antrenorler')),hub_finans:(c=>renderHub(c,'finans')),hub_iletisim:(c=>renderHub(c,'iletisim')),hub_onaylar:(c=>renderHub(c,'onaylar')),hub_sistem:(c=>renderHub(c,'sistem')),asstmode:(c=>renderAsstMode(c)),finance:renderFinance,poolreport:renderPoolReport,dailylessons:renderDailyLessons,monthlylessons:renderMonthlyLessons,ratings:renderRatings,myratings:renderMyRatings,rate:renderRate,messages:renderMessages,surveys:renderSurveys,leaves:renderLeaves,discounts:renderDiscounts,devreport:renderDevReport,audit:renderAudit,payroll:renderPayroll,atthist:renderAttHistory,newitems:renderNewItems,privlesson:renderPrivLessons};
+    absences:(c=>renderAbsences(c)),reports:renderReports,settings:renderSettings,ai:renderAI,approvals:renderApprovals,insights:renderInsights,rentals:renderRentals,extpk:(c=>renderExtPk(c)),plsum:(c=>renderPlSummary(c)),expiring:(c=>renderExpiring(c)),agecats:(c=>renderAgeCats(c)),branchrep:(c=>renderBranchRep(c)),home:(c=>renderHome(c)),plnopkg:(c=>renderPlNoPkg(c)),plfin:(c=>renderPlFin(c)),yearly:(c=>renderYearly(c)),myyear:(c=>renderMyYear(c)),guide:(c=>renderGuide(c)),effscore:(c=>renderEffScore(c)),plcancels:(c=>renderPlCancels(c)),daychanges:(c=>renderDayChanges(c)),summary:(c=>renderDashboard(c)),hub_sporcular:(c=>renderHub(c,'sporcular')),hub_dersler:(c=>renderHub(c,'dersler')),hub_gelisim:(c=>renderHub(c,'gelisim')),hub_antrenorler:(c=>renderHub(c,'antrenorler')),hub_finans:(c=>renderHub(c,'finans')),hub_iletisim:(c=>renderHub(c,'iletisim')),hub_onaylar:(c=>renderHub(c,'onaylar')),hub_sistem:(c=>renderHub(c,'sistem')),asstmode:(c=>renderAsstMode(c)),finance:renderFinance,poolreport:renderPoolReport,dailylessons:renderDailyLessons,monthlylessons:renderMonthlyLessons,ratings:renderRatings,myratings:renderMyRatings,rate:renderRate,messages:renderMessages,surveys:renderSurveys,leaves:renderLeaves,discounts:renderDiscounts,devreport:renderDevReport,audit:renderAudit,payroll:renderPayroll,atthist:renderAttHistory,newitems:renderNewItems,privlesson:renderPrivLessons};
   c.innerHTML='';
   (fns[route]||renderDashboard)(c);
 }
@@ -11134,6 +11134,47 @@ function pfHist(aid){
   if(!asstFin()) return; const a=DB.athletes.find(x=>x.id===aid); if(!a) return; const l=pfPays(aid); const tot=r2(l.filter(p=>p.status==='paid').reduce((s,p)=>s+(Number(p.amount)||0),0));
   openDrawerHtml(`<div class="drawer-head"><div><div style="font-weight:800;font-size:16px;">Önceki ödemeler · ${escHtml(a.name)}</div><div style="font-size:12.5px;color:var(--muted);">Toplam ödenen ${money(tot)}</div></div><button class="close-x" onclick="closeDrawer()">✕</button></div>
   <div class="drawer-body" style="padding-top:14px;">${l.map(p=>`<div style="display:flex;justify-content:space-between;gap:8px;font-size:13px;padding:6px 0;border-bottom:1px solid var(--line);"><span>${escHtml(fmtDate(p.paidDate||p.due))} · ${escHtml(p.type||'')}${p.method&&p.method!=='-'?' · '+escHtml(p.method):''}${p.status==='paid'?'':' <span class="badge amber">'+(p.status==='overdue'?'Gecikmiş':'Bekliyor')+'</span>'}</span><b>${money(p.amount)}</b></div>`).join('')||'<div style="font-size:12.5px;color:var(--muted);">Kayıtlı ödeme yok.</div>'}</div>`);
+}
+
+/* ============ PAKETSİZ ÖZEL DERSLER (yönetici + yardımcı yönetici) (blk58) ============ */
+TITLES.plnopkg='Paketsiz Özel Dersler'; HUB_DESC.plnopkg='Paketi girilmemiş özel dersler';
+(function(){
+  const ins=(arr,id,after,o)=>{ if(!arr||arr.some(x=>x.id===id)) return; const i=arr.findIndex(x=>x.id===after); arr.splice(i>=0?i+1:arr.length,0,o); };
+  const it={id:'plnopkg',label:'Paketsiz Özel Dersler',ic:'⚠️'};
+  ins(NAV.admin,'plnopkg','plsum',it);
+  HUB_TABS.forEach(g=>{ if(g.some(x=>x[0]==='plsum')&&!g.some(x=>x[0]==='plnopkg')) g.push(['plnopkg','Paketsiz']); });
+  ASST_ROUTES.privateLessons=(ASST_ROUTES.privateLessons||[]).concat(['plnopkg']); ASST_ROUTES.plFinance=(ASST_ROUTES.plFinance||[]).concat(['plnopkg']);
+  (NAV_GROUPS.admin||[]).forEach(g=>{ if(g[1].indexOf('plsum')>-1&&g[1].indexOf('plnopkg')<0) g[1].splice(g[1].indexOf('plsum')+1,0,'plnopkg'); });
+  HUB_ADM.forEach(h=>{ if(h.id==='dersler'&&h.items.indexOf('plsum')>-1&&h.items.indexOf('plnopkg')<0) h.items.splice(h.items.indexOf('plsum')+1,0,'plnopkg'); });
+})();
+{ const o=asstBuildNav; asstBuildNav=function(){ const b=o.apply(this,arguments); try{ const g=b.grp.find(x=>x[1].indexOf('plsum')>-1); if(g&&g[1].indexOf('plnopkg')<0&&b.list.some(x=>x.id==='plnopkg')) g[1].splice(g[1].indexOf('plsum')+1,0,'plnopkg'); }catch(e){ console.error(e); } return b; }; }
+function pnLessons(){ const t=!!window.__asst, pl=t?asstPools():null;
+  return (DB.privateLessons||[]).filter(l=>!l._stub&&!l.pkg&&(l.status==='Onaylandı'||l.status==='Onay bekliyor')&&(!pl||!l.pool||pl.indexOf(l.pool)>-1)); }
+function pnGroups(){ const m={}; pnLessons().forEach(l=>{ (m[l.athlete]=m[l.athlete]||[]).push(l); });
+  const td=todayStr(); return Object.keys(m).map(id=>{ const ls=m[id].slice().sort((x,y)=>(x.date+plT(x.hour)).localeCompare(y.date+plT(y.hour)));
+    return {id,name:athleteName(id),ls,done:ls.filter(l=>l.status==='Onaylandı'&&l.date<=td).length,planned:ls.filter(l=>!(l.status==='Onaylandı'&&l.date<=td)).length,
+      coaches:[...new Set(ls.map(l=>l.coach).filter(Boolean))].map(c=>coachName(c)).join(', '),pools:[...new Set(ls.map(l=>l.pool).filter(Boolean))].join(', '),left:athleteRemaining(id)}; })
+    .sort((a,b)=>String(a.ls[0].date).localeCompare(String(b.ls[0].date))); }
+function pnCanLink(){ return role==='admin'&&(!window.__asst||(asstHas('privateLessons')&&asstHas('plFinance'))); }
+function renderPlNoPkg(c){
+  if(role!=='admin'){ c.innerHTML=''; return; } const G=pnGroups(); const asst=!!window.__asst;
+  c.innerHTML=`${takeMsg()}<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:14px;">
+   <div class="card"><div style="font-size:12px;color:var(--muted);">Paketsiz öğrenci</div><div style="font-size:24px;font-weight:800;">${G.length}</div></div>
+   <div class="card"><div style="font-size:12px;color:var(--muted);">Paketsiz toplam ders</div><div style="font-size:24px;font-weight:800;">${G.reduce((s,g)=>s+g.ls.length,0)}</div></div></div>
+   <div class="card" style="font-size:13px;color:var(--muted);margin-bottom:12px;">Paketi girilmemiş (hiçbir pakete bağlı olmayan) özel dersler. Öğrenciye paket tanımladıktan sonra “Pakete bağla” ile dersler paketin kalan saatinden düşülür.${asst?' Yalnızca sorumlu olduğunuz havuzlar gösterilir.':''}</div>
+   ${G.length?`<div class="card" style="padding:0;overflow-x:auto;"><table><thead><tr><th>Öğrenci</th><th>Hoca</th><th>Havuz</th><th class="n">Yapılan</th><th class="n">Planlı</th><th>İlk – son ders</th><th class="n">Kalan paket saati</th><th></th></tr></thead><tbody>
+   ${G.map(g=>`<tr><td><b>${escHtml(g.name)}</b></td><td>${escHtml(g.coaches||'—')}</td><td>${escHtml(g.pools||'—')}</td><td class="n">${g.done}</td><td class="n">${g.planned}</td><td style="font-size:12.5px;">${escHtml(fmtDate(g.ls[0].date))} – ${escHtml(fmtDate(g.ls[g.ls.length-1].date))}</td><td class="n">${g.left}</td>
+   <td style="white-space:nowrap;"><button class="btn sm" onclick="pnDetail('${g.id}')">Dersler</button> ${g.left>0&&pnCanLink()?`<button class="btn sm primary" onclick="pnLinkDo('${g.id}')">Pakete bağla</button>`:''} ${(!asst||asstFin())?`<button class="btn sm" onclick="pnNewPkg('${g.id}')">+ Paket</button>`:''}</td></tr>`).join('')}</tbody></table></div>`:'<div class="card"><div class="empty">Paketsiz özel ders yok 🎉</div></div>'}`;
+}
+function pnDetail(aid){ const g=pnGroups().find(x=>x.id===aid); if(!g) return;
+  openDrawerHtml(`<div class="drawer-head"><div><div style="font-weight:800;font-size:16px;">${escHtml(g.name)}</div><div style="font-size:12.5px;color:var(--muted);">${g.ls.length} paketsiz ders</div></div><button class="close-x" onclick="closeDrawer()">✕</button></div>
+  <div class="drawer-body" style="padding-top:14px;">${g.ls.map((l,i)=>`<div style="display:flex;justify-content:space-between;gap:8px;font-size:13px;padding:6px 0;border-bottom:1px solid var(--line);"><span>${i+1}. ${escHtml(fmtDate(l.date))} ${escHtml(plT(l.hour))} · ${escHtml(coachName(l.coach))}${l.pool?' · '+escHtml(l.pool):''}</span><span class="badge ${l.status==='Onaylandı'&&l.date<=todayStr()?'green':'amber'}">${l.status==='Onaylandı'&&l.date<=todayStr()?'Yapıldı':'Planlı'}</span></div>`).join('')}</div>`); }
+function pnNewPkg(aid){ if(window.__asst){ pfPkOpen(aid); return; } finTab='packages'; route='finance'; render(); }
+function pnLinkDo(aid){
+  if(!pnCanLink()) return; const pl=window.__asst?asstPools():null; let n=0, left=0;
+  pnLessons().filter(l=>l.athlete===aid).sort((x,y)=>(x.date+plT(x.hour)).localeCompare(y.date+plT(y.hour))).forEach(l=>{
+    const pk=athletePackages(aid).find(p=>pkgRemaining(p)>0&&(p.size||1)===(l.size||1)&&(!pl||pl.indexOf(p.pool)>-1)&&(!l.pool||!p.pool||p.pool===l.pool)); if(!pk){ left++; return; } l.pkg=pk.id; l.unpackaged=false; n++; });
+  if(n) save(); mgmtMsg=n?`${n} ders pakete bağlandı${left?` (${left} ders için uygun paket/saat yok)`:''}.`:'Uygun, kalan saati olan paket bulunamadı. Önce paket tanımlayın.'; renderPlNoPkg($('#content'));
 }
 
 /* ============ INIT ============ */
