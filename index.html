@@ -2657,7 +2657,7 @@ function sellPackage(athId,hours,withPayment,pool){
   if(role!=='admin') return {ok:false,errors:['Paketi yalnızca yönetici tanımlayabilir.']};
   hours=Number(hours);
   if(!(Number.isInteger(hours)&&hours>=1&&hours<=200)) return {ok:false,errors:['Paket saat sayısı 1 ile 200 arasında tam sayı olmalıdır.']};
-  const a=DB.athletes.find(x=>x.id===athId); if(!a||a.status!=='active') return {ok:false,errors:['Paket yalnızca aktif sporcuya tanımlanır.']};
+  const a=DB.athletes.find(x=>x.id===athId); if(!a||(a.status!=='active'&&!(typeof cUnpkgOf==='function'&&cUnpkgOf(athId).length))) return {ok:false,errors:['Paket yalnızca aktif sporcuya tanımlanır.']};
   if(!poolExists(pool)) return {ok:false,errors:['Paketin geçerli olacağı havuzu seçin.']};
   const price=pkgPriceFor(pool,hours); if(!okAmt(price)) return {ok:false,errors:[pool+' havuzu için '+hours+' saatlik paket tanımlı değil. Finans > Fiyatlar bölümünden paketi ekleyin.']};
   DB.plPackages=DB.plPackages||[];
@@ -3086,7 +3086,7 @@ function renderFinance(c){
     const pks=(DB.plPackages||[]).slice().sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
     body=`<div class="card"><b>Sporcuya paket tanımla</b><div style="font-size:12.5px;color:var(--muted);margin:4px 0 8px;">Paketler, seçilen havuz için tanımladığınız saat sayısı ve toplam fiyattan seçilir (Fiyatlar sekmesi > Özel ders paketleri). Paket tanımlamadıysanız 6, 8, 10 ve 20 saatlik paketler saat ücretinden hesaplanır.</div>
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;">
-      <div class="field" style="margin:0;"><label for="pk_ath">Sporcu</label><select id="pk_ath"><option value="">Seçin</option>${DB.athletes.filter(a=>a.status==='active').map(a=>`<option value="${a.id}">${escHtml(a.name)}</option>`).join('')}</select></div>
+      <div class="field" style="margin:0;"><label for="pk_ath">Sporcu</label><select id="pk_ath"><option value="">Seçin</option>${DB.athletes.filter(a=>a.status==='active'||cUnpkgOf(a.id).length).map(a=>`<option value="${a.id}"${window.__pkPre===a.id?' selected':''}>${escHtml(a.name)}${a.status==='active'?'':' (pasif)'}</option>`).join('')}</select></div>
       <div class="field" style="margin:0;"><label for="pk_pool">Havuz</label><select id="pk_pool" onchange="pkgPoolChanged()">${poolSelectOptions('',false,false)}</select></div>
       <div class="field" style="margin:0;"><label for="pk_size">Ders türü</label><select id="pk_size" onchange="pkgPoolChanged()"><option value="1">Bireysel</option><option value="2">İkili</option><option value="3">Üçlü</option></select></div>
       <div class="field" style="margin:0;"><label for="pk_h">Paket</label><select id="pk_h"></select></div></div>
@@ -6381,7 +6381,7 @@ function pcSizeAdd(pi,size){ const w=document.getElementById('pc_rows_'+pi+'_'+s
     if(size!==2&&size!==3) return {ok:false,errors:['Ders türü geçersiz.']};
     if(role!=='admin') return {ok:false,errors:['Paketi yalnızca yönetici tanımlayabilir.']};
     hours=Number(hours); if(!(Number.isInteger(hours)&&hours>=1&&hours<=200)) return {ok:false,errors:['Paket saat sayısı 1 ile 200 arasında tam sayı olmalıdır.']};
-    const a=DB.athletes.find(x=>x.id===athId); if(!a||a.status!=='active') return {ok:false,errors:['Paket yalnızca aktif sporcuya tanımlanır.']};
+    const a=DB.athletes.find(x=>x.id===athId); if(!a||(a.status!=='active'&&!(typeof cUnpkgOf==='function'&&cUnpkgOf(athId).length))) return {ok:false,errors:['Paket yalnızca aktif sporcuya tanımlanır.']};
     if(!poolExists(pool)) return {ok:false,errors:['Paketin geçerli olacağı havuzu seçin.']};
     const price=pkgPriceFor(pool,hours,size); if(!okAmt(price)) return {ok:false,errors:[`${pool} havuzu için ${hours} saatlik ${PL_SIZE_LABEL[size].toLowerCase()} paket tanımlı değil. Finans > Fiyatlar bölümünden ekleyin.`]};
     DB.plPackages=DB.plPackages||[];
@@ -11075,10 +11075,10 @@ function pfList(){
      ${pks.map(pk=>{ const i=pfInfo(pk); return `<div style="font-size:13px;margin-top:6px;border-top:1px solid var(--line);padding-top:6px;">${escHtml(pk.pool)} · ${escHtml(PL_SIZE_LABEL[pk.size||1]||'Bireysel')} · ${pk.hours} saat · kalan ders <b>${i.left}</b> · ${i.price>0?`fiyat ${money(i.price)} · ödenen <b style="color:var(--green);">${money(i.paid)}</b> · kalan borç <b style="color:${i.debt>0?'var(--red)':'inherit'};">${money(i.debt)}</b>`:'<span class="badge amber">Fiyat girilmemiş</span>'}${pk.createdAt?' · '+escHtml(fmtDate(pk.createdAt)):''}</div>`; }).join('')||'<div style="font-size:12.5px;color:var(--muted);margin-top:6px;">Bu havuzlarda paketi yok.</div>'}
      ${open.map(p=>`<div style="font-size:12.5px;margin-top:6px;display:flex;justify-content:space-between;gap:8px;align-items:center;"><span>Bekleyen ödeme: ${escHtml(p.type||'')} · vade ${escHtml(fmtDate(p.due))}${p.status==='overdue'?' <span class="badge red">Gecikmiş</span>':''}</span><span><b>${money(p.amount)}</b> <button class="btn sm" onclick="pfCollect('${p.id}')">Tahsil edildi</button></span></div>`).join('')}</div>`; }).join('')||'<div class="card"><div class="empty">Özel ders öğrencisi bulunamadı.</div></div>';
 }
-function pfPkOpen(aid){
+function pfPkOpen(aid,pool0){
   if(!asstFin()) return; const a=DB.athletes.find(x=>x.id===aid); if(!a) return; window.pfCur=aid;
   openDrawerHtml(`<div class="drawer-head"><div><div style="font-weight:800;font-size:16px;">Yeni paket · ${escHtml(a.name)}</div></div><button class="close-x" onclick="closeDrawer()">✕</button></div>
-  <div class="drawer-body" style="padding-top:14px;"><div class="field"><label for="pf_p">Havuz</label><select id="pf_p">${asstPools().map(p=>`<option>${escHtml(p)}</option>`).join('')}</select></div>
+  <div class="drawer-body" style="padding-top:14px;"><div class="field"><label for="pf_p">Havuz</label><select id="pf_p">${asstPools().map(p=>`<option${p===pool0?' selected':''}>${escHtml(p)}</option>`).join('')}</select></div>
   <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;"><div class="field"><label for="pf_h">Ders sayısı (saat)</label><input id="pf_h" type="number" min="1" max="200" value="10"></div>
   <div class="field"><label for="pf_s">Ders türü</label><select id="pf_s"><option value="1">Bireysel</option><option value="2">İkili</option><option value="3">Üçlü</option></select></div>
   <div class="field"><label for="pf_f">Paket fiyatı (₺)</label><input id="pf_f" inputmode="decimal"></div></div>
@@ -11087,10 +11087,10 @@ function pfPkOpen(aid){
   <div class="field"><label for="pf_pd">Ödeme tarihi (geçmiş tarih girilebilir)</label><input id="pf_pd" type="date" max="${todayStr()}" value="${todayStr()}"></div></div>
   <div id="pf_r" role="alert" style="color:var(--red);font-size:12.5px;min-height:16px;"></div><button class="btn primary" onclick="pfPkSave()">Paketi kaydet</button></div>`);
 }
-function pfPkSave(){ const v=id=>document.getElementById(id).value; const r=pfAddPackage(window.pfCur,v('pf_p'),v('pf_h'),v('pf_s'),v('pf_f'),v('pf_a'),v('pf_m'),v('pf_pd')); if(!r.ok){ document.getElementById('pf_r').textContent=r.errors.join(' '); return; } closeDrawer(); mgmtMsg='Paket kaydedildi.'; renderPlFin($('#content')); }
+function pfPkSave(){ const v=id=>document.getElementById(id).value; const r=pfAddPackage(window.pfCur,v('pf_p'),v('pf_h'),v('pf_s'),v('pf_f'),v('pf_a'),v('pf_m'),v('pf_pd')); if(!r.ok){ document.getElementById('pf_r').textContent=r.errors.join(' '); return; } closeDrawer(); mgmtMsg='Paket kaydedildi'+(r.linked?` ve ${r.linked} paketsiz ders pakete bağlandı`:'')+'.'; if(route==='plnopkg') renderPlNoPkg($('#content')); else renderPlFin($('#content')); }
 function pfNum(x){ return r2(Number(String(x==null?'':x).replace(',','.'))); }
 function pfAddPackage(aid,pool,hours,size,price,prepaid,method,pdate){
-  if(!asstFin()) return {ok:false,errors:['Yetki yok.']}; const a=(DB.athletes||[]).find(x=>x.id===aid&&x.kind==='private'&&x.status==='active'); if(!a) return {ok:false,errors:['Özel ders öğrencisi bulunamadı.']};
+  if(!asstFin()) return {ok:false,errors:['Yetki yok.']}; const a=(DB.athletes||[]).find(x=>x.id===aid&&x.kind==='private'&&(x.status==='active'||pnLessons().some(l=>l.athlete===aid))); if(!a) return {ok:false,errors:['Özel ders öğrencisi bulunamadı.']};
   if(asstPools().indexOf(pool)<0) return {ok:false,errors:['Bu havuz için yetkiniz yok.']};
   hours=Number(hours); size=Number(size)||1; price=pfNum(price); const pre=prepaid===''||prepaid==null?0:pfNum(prepaid);
   if(!(Number.isInteger(hours)&&hours>=1&&hours<=200)) return {ok:false,errors:['Ders sayısı 1 ile 200 arasında tam sayı olmalı.']};
@@ -11100,7 +11100,8 @@ function pfAddPackage(aid,pool,hours,size,price,prepaid,method,pdate){
   const t=todayStr(); if(pdate&&(!/^\d{4}-\d{2}-\d{2}$/.test(pdate)||pdate>t)) return {ok:false,errors:['Ödeme tarihi geçersiz veya ileri tarihli.']}; const pd=pdate||t; const pk={id:'pk'+Date.now()+Math.floor(Math.random()*1000),athlete:aid,hours,price,pool,size,createdAt:t,by:(DB.currentUser||{}).coachId||''};
   DB.plPackages=DB.plPackages||[]; DB.plPackages.push(pk);
   if(pre>0) DB.payments.push({id:'pay'+Date.now()+Math.floor(Math.random()*1000),athlete:aid,amount:pre,due:pd,status:'paid',type:'Özel ders paketi ('+PL_SIZE_LABEL[size]+')',method:PF_METHODS.indexOf(method)>-1?method:'Diğer',paidDate:pd,pkg:pk.id,pool});
-  save(); return {ok:true,id:pk.id,errors:[]};
+  let linked=0; try{ if(pnCanLink()) linked=pnLinkCore(aid).n; }catch(e){ console.error(e); }
+  save(); return {ok:true,id:pk.id,errors:[],linked};
 }
 function pfPayOpen(aid){
   if(!asstFin()) return; const a=DB.athletes.find(x=>x.id===aid); const pks=pfPk(aid); if(!a||!pks.length) return; window.pfCur=aid;
@@ -11169,12 +11170,16 @@ function renderPlNoPkg(c){
 function pnDetail(aid){ const g=pnGroups().find(x=>x.id===aid); if(!g) return;
   openDrawerHtml(`<div class="drawer-head"><div><div style="font-weight:800;font-size:16px;">${escHtml(g.name)}</div><div style="font-size:12.5px;color:var(--muted);">${g.ls.length} paketsiz ders</div></div><button class="close-x" onclick="closeDrawer()">✕</button></div>
   <div class="drawer-body" style="padding-top:14px;">${g.ls.map((l,i)=>`<div style="display:flex;justify-content:space-between;gap:8px;font-size:13px;padding:6px 0;border-bottom:1px solid var(--line);"><span>${i+1}. ${escHtml(fmtDate(l.date))} ${escHtml(plT(l.hour))} · ${escHtml(coachName(l.coach))}${l.pool?' · '+escHtml(l.pool):''}</span><span class="badge ${l.status==='Onaylandı'&&l.date<=todayStr()?'green':'amber'}">${l.status==='Onaylandı'&&l.date<=todayStr()?'Yapıldı':'Planlı'}</span></div>`).join('')}</div>`); }
-function pnNewPkg(aid){ if(window.__asst){ pfPkOpen(aid); return; } finTab='packages'; route='finance'; render(); }
-function pnLinkDo(aid){
-  if(!pnCanLink()) return; const pl=window.__asst?asstPools():null; let n=0, left=0;
+function pnNewPkg(aid){ const pools=[...new Set(pnLessons().filter(l=>l.athlete===aid).map(l=>l.pool).filter(Boolean))];
+  if(window.__asst){ pfPkOpen(aid,pools[0]); return; } window.__pkPre=aid; finTab='packages'; route='finance'; render();
+  try{ const ps=document.getElementById('pk_pool'); if(ps&&pools[0]&&Array.from(ps.options).some(o=>o.value===pools[0])){ ps.value=pools[0]; pkgPoolChanged(); } }catch(e){} window.__pkPre=null; try{ window.scrollTo(0,0); }catch(e){} }
+function pnLinkDo(aid){ if(!pnCanLink()) return; const r=pnLinkCore(aid);
+  if(r.n) save(); mgmtMsg=r.n?`${r.n} ders pakete bağlandı${r.left?` (${r.left} ders için uygun paket/saat yok)`:''}.`:'Uygun, kalan saati olan paket bulunamadı. Önce paket tanımlayın.'; renderPlNoPkg($('#content')); }
+function pnLinkCore(aid){
+  const pl=window.__asst?asstPools():null; let n=0, left=0;
   pnLessons().filter(l=>l.athlete===aid).sort((x,y)=>(x.date+plT(x.hour)).localeCompare(y.date+plT(y.hour))).forEach(l=>{
     const pk=athletePackages(aid).find(p=>pkgRemaining(p)>0&&(p.size||1)===(l.size||1)&&(!pl||pl.indexOf(p.pool)>-1)&&(!l.pool||!p.pool||p.pool===l.pool)); if(!pk){ left++; return; } l.pkg=pk.id; l.unpackaged=false; n++; });
-  if(n) save(); mgmtMsg=n?`${n} ders pakete bağlandı${left?` (${left} ders için uygun paket/saat yok)`:''}.`:'Uygun, kalan saati olan paket bulunamadı. Önce paket tanımlayın.'; renderPlNoPkg($('#content'));
+  return {n,left};
 }
 
 /* ============ INIT ============ */
