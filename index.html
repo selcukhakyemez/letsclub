@@ -9373,7 +9373,7 @@ function xkDelPackage(id){ if(!xkIsAdmin()) return {ok:false,errors:['Yetki yok.
 function xkAddPay(id,amount,date,method,note){
   if(!xkCanPay()) return {ok:false,errors:['Yetki yok.']}; const pk=xkList().find(x=>x.id===id); if(!pk) return {ok:false,errors:['Paket bulunamadı.']};
   const a=r2(Number(String(amount).replace(',','.'))); if(!(a>0)) return {ok:false,errors:['Tutar sıfırdan büyük olmalı.']};
-  if(date&&!/^\d{4}-\d{2}-\d{2}$/.test(date)) return {ok:false,errors:['Tarih geçersiz.']}; cEnsure();
+  if(date&&(!/^\d{4}-\d{2}-\d{2}$/.test(date)||(asstFin()&&date>todayStr()))) return {ok:false,errors:['Tarih geçersiz'+(asstFin()?' veya ileri tarihli':'')+'.']}; cEnsure();
   DB.extPays.push({id:'xp'+Date.now()+Math.floor(Math.random()*1000),pkg:id,pool:pk.pool,amount:a,date:date||todayStr(),method:String(method||'').slice(0,30),note:String(note||'').slice(0,100)}); save(); return {ok:true,errors:[]};
 }
 function xkDelPay(pid){ if(!xkIsAdmin()) return {ok:false,errors:['Yetki yok.']}; DB.extPays=(DB.extPays||[]).filter(p=>p.id!==pid); save(); return {ok:true,errors:[]}; }
@@ -9426,7 +9426,7 @@ function xkUseSave(){ const r=xkUse(xkCur,xkUseVals()); if(!r.ok){ xkUseCheck();
 function xkPayOpen(id){
   if(!xkCanPay()) return; const pk=xkList().find(x=>x.id===id); if(!pk) return; xkCur=id; const i=xkInfo(pk);
   openDrawerHtml(`<div class="drawer-head"><div><div style="font-weight:800;font-size:16px;">Ödeme al · ${escHtml(pk.name)}</div><div style="font-size:12.5px;color:var(--muted);">Fiyat ${money(pk.price)} · ödenen ${money(i.paid)} · kalan ${money(Math.max(0,i.debt))}</div></div><button class="close-x" onclick="closeDrawer()">✕</button></div>
-  <div class="drawer-body" style="padding-top:14px;"><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;"><div class="field"><label for="xp_a">Tutar (₺)</label><input id="xp_a" inputmode="decimal" value="${i.debt>0?i.debt:''}"></div><div class="field"><label for="xp_d">Tarih</label><input id="xp_d" type="date" value="${todayStr()}"></div>
+  <div class="drawer-body" style="padding-top:14px;"><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;"><div class="field"><label for="xp_a">Tutar (₺)</label><input id="xp_a" inputmode="decimal" value="${i.debt>0?i.debt:''}"></div><div class="field"><label for="xp_d">Ödeme tarihi${asstFin()?' (geçmiş tarih girilebilir)':''}</label><input id="xp_d" type="date" max="${todayStr()}" value="${todayStr()}"></div>
   <div class="field"><label for="xp_m">Ödeme şekli</label><select id="xp_m">${XK_METHODS.map(m=>`<option>${m}</option>`).join('')}</select></div><div class="field"><label for="xp_n">Not</label><input id="xp_n" maxlength="100" placeholder="ör. 1. taksit"></div></div>
   <div id="xp_r" role="alert" style="color:var(--red);font-size:12.5px;min-height:16px;"></div><button class="btn primary" onclick="xkPaySave()">Ödemeyi kaydet</button></div>`);
 }
@@ -11083,12 +11083,13 @@ function pfPkOpen(aid){
   <div class="field"><label for="pf_s">Ders türü</label><select id="pf_s"><option value="1">Bireysel</option><option value="2">İkili</option><option value="3">Üçlü</option></select></div>
   <div class="field"><label for="pf_f">Paket fiyatı (₺)</label><input id="pf_f" inputmode="decimal"></div></div>
   <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;"><div class="field"><label for="pf_a">Şimdi alınan ödeme (₺, isteğe bağlı)</label><input id="pf_a" inputmode="decimal"></div>
-  <div class="field"><label for="pf_m">Ödeme şekli</label><select id="pf_m">${PF_METHODS.map(m=>`<option>${m}</option>`).join('')}</select></div></div>
+  <div class="field"><label for="pf_m">Ödeme şekli</label><select id="pf_m">${PF_METHODS.map(m=>`<option>${m}</option>`).join('')}</select></div>
+  <div class="field"><label for="pf_pd">Ödeme tarihi (geçmiş tarih girilebilir)</label><input id="pf_pd" type="date" max="${todayStr()}" value="${todayStr()}"></div></div>
   <div id="pf_r" role="alert" style="color:var(--red);font-size:12.5px;min-height:16px;"></div><button class="btn primary" onclick="pfPkSave()">Paketi kaydet</button></div>`);
 }
-function pfPkSave(){ const v=id=>document.getElementById(id).value; const r=pfAddPackage(window.pfCur,v('pf_p'),v('pf_h'),v('pf_s'),v('pf_f'),v('pf_a'),v('pf_m')); if(!r.ok){ document.getElementById('pf_r').textContent=r.errors.join(' '); return; } closeDrawer(); mgmtMsg='Paket kaydedildi.'; renderPlFin($('#content')); }
+function pfPkSave(){ const v=id=>document.getElementById(id).value; const r=pfAddPackage(window.pfCur,v('pf_p'),v('pf_h'),v('pf_s'),v('pf_f'),v('pf_a'),v('pf_m'),v('pf_pd')); if(!r.ok){ document.getElementById('pf_r').textContent=r.errors.join(' '); return; } closeDrawer(); mgmtMsg='Paket kaydedildi.'; renderPlFin($('#content')); }
 function pfNum(x){ return r2(Number(String(x==null?'':x).replace(',','.'))); }
-function pfAddPackage(aid,pool,hours,size,price,prepaid,method){
+function pfAddPackage(aid,pool,hours,size,price,prepaid,method,pdate){
   if(!asstFin()) return {ok:false,errors:['Yetki yok.']}; const a=(DB.athletes||[]).find(x=>x.id===aid&&x.kind==='private'&&x.status==='active'); if(!a) return {ok:false,errors:['Özel ders öğrencisi bulunamadı.']};
   if(asstPools().indexOf(pool)<0) return {ok:false,errors:['Bu havuz için yetkiniz yok.']};
   hours=Number(hours); size=Number(size)||1; price=pfNum(price); const pre=prepaid===''||prepaid==null?0:pfNum(prepaid);
@@ -11096,16 +11097,16 @@ function pfAddPackage(aid,pool,hours,size,price,prepaid,method){
   if([1,2,3].indexOf(size)<0) return {ok:false,errors:['Ders türü geçersiz.']};
   if(!(price>0)) return {ok:false,errors:['Paket fiyatını girin.']};
   if(!(pre>=0)||pre>price) return {ok:false,errors:['Alınan ödeme 0 ile paket fiyatı arasında olmalı.']};
-  const t=todayStr(); const pk={id:'pk'+Date.now()+Math.floor(Math.random()*1000),athlete:aid,hours,price,pool,size,createdAt:t,by:(DB.currentUser||{}).coachId||''};
+  const t=todayStr(); if(pdate&&(!/^\d{4}-\d{2}-\d{2}$/.test(pdate)||pdate>t)) return {ok:false,errors:['Ödeme tarihi geçersiz veya ileri tarihli.']}; const pd=pdate||t; const pk={id:'pk'+Date.now()+Math.floor(Math.random()*1000),athlete:aid,hours,price,pool,size,createdAt:t,by:(DB.currentUser||{}).coachId||''};
   DB.plPackages=DB.plPackages||[]; DB.plPackages.push(pk);
-  if(pre>0) DB.payments.push({id:'pay'+Date.now()+Math.floor(Math.random()*1000),athlete:aid,amount:pre,due:t,status:'paid',type:'Özel ders paketi ('+PL_SIZE_LABEL[size]+')',method:PF_METHODS.indexOf(method)>-1?method:'Diğer',paidDate:t,pkg:pk.id,pool});
+  if(pre>0) DB.payments.push({id:'pay'+Date.now()+Math.floor(Math.random()*1000),athlete:aid,amount:pre,due:pd,status:'paid',type:'Özel ders paketi ('+PL_SIZE_LABEL[size]+')',method:PF_METHODS.indexOf(method)>-1?method:'Diğer',paidDate:pd,pkg:pk.id,pool});
   save(); return {ok:true,id:pk.id,errors:[]};
 }
 function pfPayOpen(aid){
   if(!asstFin()) return; const a=DB.athletes.find(x=>x.id===aid); const pks=pfPk(aid); if(!a||!pks.length) return; window.pfCur=aid;
   openDrawerHtml(`<div class="drawer-head"><div><div style="font-weight:800;font-size:16px;">Ödeme al · ${escHtml(a.name)}</div></div><button class="close-x" onclick="closeDrawer()">✕</button></div>
   <div class="drawer-body" style="padding-top:14px;"><div class="field"><label for="pp_k">Paket</label><select id="pp_k" onchange="pfPayFill()">${pks.map(pk=>{ const i=pfInfo(pk); return `<option value="${pk.id}">${escHtml(pk.pool)} · ${pk.hours} saat${i.price>0?' · kalan borç '+money(i.debt):''}</option>`; }).join('')}</select></div>
-  <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;"><div class="field"><label for="pp_a">Tutar (₺)</label><input id="pp_a" inputmode="decimal"></div><div class="field"><label for="pp_d">Tarih</label><input id="pp_d" type="date" value="${todayStr()}"></div>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;"><div class="field"><label for="pp_a">Tutar (₺)</label><input id="pp_a" inputmode="decimal"></div><div class="field"><label for="pp_d">Ödeme tarihi (geçmiş tarih girilebilir)</label><input id="pp_d" type="date" max="${todayStr()}" value="${todayStr()}"></div>
   <div class="field"><label for="pp_m">Ödeme şekli</label><select id="pp_m">${PF_METHODS.map(m=>`<option>${m}</option>`).join('')}</select></div><div class="field"><label for="pp_n">Not</label><input id="pp_n" maxlength="100"></div></div>
   <div id="pp_r" role="alert" style="color:var(--red);font-size:12.5px;min-height:16px;"></div><button class="btn primary" onclick="pfPaySave()">Ödemeyi kaydet</button></div>`); pfPayFill();
 }
@@ -11113,14 +11114,22 @@ function pfPayFill(){ const k=document.getElementById('pp_k'); const pk=(DB.plPa
 function pfPaySave(){ const v=id=>document.getElementById(id).value; const r=pfAddPay(window.pfCur,v('pp_k'),v('pp_a'),v('pp_d'),v('pp_m'),v('pp_n')); if(!r.ok){ document.getElementById('pp_r').textContent=r.errors.join(' '); return; } closeDrawer(); mgmtMsg='Ödeme kaydedildi.'; renderPlFin($('#content')); }
 function pfAddPay(aid,pkid,amount,date,method,note){
   if(!asstFin()) return {ok:false,errors:['Yetki yok.']}; const pk=pfPk(aid).find(x=>x.id===pkid); if(!pk) return {ok:false,errors:['Paket bulunamadı.']};
-  const a=pfNum(amount); if(!(a>0)) return {ok:false,errors:['Tutar sıfırdan büyük olmalı.']}; if(date&&!/^\d{4}-\d{2}-\d{2}$/.test(date)) return {ok:false,errors:['Tarih geçersiz.']};
+  const a=pfNum(amount); if(!(a>0)) return {ok:false,errors:['Tutar sıfırdan büyük olmalı.']}; if(date&&(!/^\d{4}-\d{2}-\d{2}$/.test(date)||date>todayStr())) return {ok:false,errors:['Tarih geçersiz veya ileri tarihli.']};
   const d=date||todayStr(), m=PF_METHODS.indexOf(method)>-1?method:'Diğer';
   const op=(DB.payments||[]).find(p=>p.pkg===pkid&&p.status!=='paid'&&r2(p.amount)===a);
   if(op){ op.status='paid'; op.method=m; op.paidDate=d; save(); return {ok:true,errors:[],collected:true}; }
   DB.payments.push({id:'pay'+Date.now()+Math.floor(Math.random()*1000),athlete:aid,amount:a,due:d,status:'paid',type:'Özel ders paketi ('+PL_SIZE_LABEL[pk.size||1]+')',method:m,paidDate:d,pkg:pkid,pool:pk.pool,note:String(note||'').slice(0,100)});
   save(); return {ok:true,errors:[]};
 }
-function pfCollect(pid){ if(!asstFin()) return; const p=(DB.payments||[]).find(x=>x.id===pid&&asstPools().indexOf(x.pool)>-1&&x.status!=='paid'); if(!p) return; if(!confirm(money(p.amount)+' tahsil edildi olarak işaretlensin mi?')) return; p.status='paid'; p.method='Elden/Manuel'; p.paidDate=todayStr(); save(); mgmtMsg='Ödeme tahsil edildi.'; renderPlFin($('#content')); }
+function pfCollect(pid){ if(!asstFin()) return; const p=(DB.payments||[]).find(x=>x.id===pid&&asstPools().indexOf(x.pool)>-1&&x.status!=='paid'); if(!p) return; window.pfColId=pid;
+  openDrawerHtml(`<div class="drawer-head"><div><div style="font-weight:800;font-size:16px;">Tahsil et · ${money(p.amount)}</div><div style="font-size:12.5px;color:var(--muted);">${escHtml(p.type||'')}</div></div><button class="close-x" onclick="closeDrawer()">✕</button></div>
+  <div class="drawer-body" style="padding-top:14px;"><div class="field"><label for="pc_d">Ödeme tarihi (geçmiş tarih girilebilir)</label><input id="pc_d" type="date" max="${todayStr()}" value="${todayStr()}"></div>
+  <div class="field"><label for="pc_m">Ödeme şekli</label><select id="pc_m">${PF_METHODS.map(m=>`<option>${m}</option>`).join('')}</select></div>
+  <div id="pc_r" role="alert" style="color:var(--red);font-size:12.5px;min-height:16px;"></div><button class="btn primary" onclick="pfCollectSave()">Tahsil edildi</button></div>`); }
+function pfCollectSave(){ const r=pfCollectDo(window.pfColId,document.getElementById('pc_d').value,document.getElementById('pc_m').value); if(!r.ok){ document.getElementById('pc_r').textContent=r.errors.join(' '); return; } closeDrawer(); mgmtMsg='Ödeme tahsil edildi.'; renderPlFin($('#content')); }
+function pfCollectDo(pid,date,method){ if(!asstFin()) return {ok:false,errors:['Yetki yok.']}; const p=(DB.payments||[]).find(x=>x.id===pid&&asstPools().indexOf(x.pool)>-1&&x.status!=='paid'); if(!p) return {ok:false,errors:['Ödeme bulunamadı.']};
+  if(date&&(!/^\d{4}-\d{2}-\d{2}$/.test(date)||date>todayStr())) return {ok:false,errors:['Tarih geçersiz veya ileri tarihli.']};
+  p.status='paid'; p.method=PF_METHODS.indexOf(method)>-1?method:'Diğer'; p.paidDate=date||todayStr(); save(); return {ok:true,errors:[]}; }
 function pfHist(aid){
   if(!asstFin()) return; const a=DB.athletes.find(x=>x.id===aid); if(!a) return; const l=pfPays(aid); const tot=r2(l.filter(p=>p.status==='paid').reduce((s,p)=>s+(Number(p.amount)||0),0));
   openDrawerHtml(`<div class="drawer-head"><div><div style="font-weight:800;font-size:16px;">Önceki ödemeler · ${escHtml(a.name)}</div><div style="font-size:12.5px;color:var(--muted);">Toplam ödenen ${money(tot)}</div></div><button class="close-x" onclick="closeDrawer()">✕</button></div>
