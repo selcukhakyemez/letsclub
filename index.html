@@ -10568,6 +10568,26 @@ function efPublish(force){
 }
 { const o=render; render=function(){ const r=o.apply(this,arguments); try{ if(efReal()) efPublish(false); }catch(e){ console.error(e); } return r; }; }
 /* --- yönetici sayfası --- */
+const EF_HOW={
+ load:'Ayın başından bugüne verdiği grup ve özel ders saati ÷ hedef saat × 80. Hedef, hocaya girdiğiniz haftalık hedef (yoksa aktif hocaların ortalaması). Hedefe ulaşan 80 alır; hedefin %125\'ine ulaşınca 100 olur. Yardımcı hocalık yarım sayılır.',
+ rel:'100 − 10 × bu ay “Antrenör mazereti” ile iptal ettiği özel ders sayısı. Sağlık nedeni, hava ve havuz iptalleri ile hoca değişimi sayılmaz.',
+ att:'Yoklaması alınmış ders ÷ yoklaması alınması gereken ders. Ders gününden sonra 3 gün tanınır; süresi dolmamış dersler hesaba girmez.',
+ pres:'Yoklaması alınan derslerde sporcuların gelmiş (katıldı, geç geldi, telafi) sayılma oranı.',
+ rate:'Veli ve sporcuların verdiği yıldız ortalaması ÷ 5 × 100. Bu ay en az 3 puan gerekir.',
+ grow:'Üç parçanın ağırlıklı ortalaması: seviye/grup geçişi (%40), sporcu değerlendirmesi kapsamı (%30), yarış/test süresi iyileşmesi (%30). Hedefler (aylık, sporcu başına): 0,05 geçiş, %35 değerlendirme, 0,10 iyileşme. En az 5 aktif sporcu gerekir.'};
+function efTitle(a,cfg){ const keys=Object.keys(EF_DEF); let tw=0; keys.forEach(k=>{ if(a.c[k]) tw+=Number(cfg.w[k])||0; });
+  return 'Toplam '+a.total+' = '+keys.filter(k=>a.c[k]).map(k=>EF_LBL[k]+' %'+Math.round(a.c[k].v)+' × %'+(tw?Math.round((Number(cfg.w[k])||0)/tw*100):0)).join(' + ')+'  (ayrıntı için dokunun)'; }
+function efExplain(id,a,cfg){
+  const keys=Object.keys(EF_DEF); let tw=0; keys.forEach(k=>{ if(a.c[k]) tw+=Number(cfg.w[k])||0; });
+  const rows=keys.map(k=>{ const x=a.c[k], w=Number(cfg.w[k])||0;
+    if(!x) return `<tr><td><b>${EF_LBL[k]}</b></td><td colspan="4" style="color:var(--muted);">Veri yok, hesaba katılmadı. <span style="font-size:11.5px;">${escHtml(EF_HOW[k])}</span></td></tr>`;
+    const eff=tw?w/tw*100:0, pts=tw?x.v*w/tw:0;
+    return `<tr><td><b>${EF_LBL[k]}</b><div style="font-size:11.5px;color:var(--muted);max-width:420px;white-space:normal;">${escHtml(EF_HOW[k])}</div></td><td>${escHtml(x.raw)}</td><td>%${Math.round(x.v)}</td><td>%${Math.round(eff)}</td><td><b>${pts.toFixed(1).replace('.',',')}</b></td></tr>`; }).join('');
+  return `<div style="font-weight:700;margin-bottom:6px;">${escHtml(coachName(id))} — toplam ${a.total} nasıl çıktı?</div>
+  <div style="overflow:auto;"><table style="font-size:12.5px;"><thead><tr><th>Bileşen</th><th>Bu ayki veri</th><th>Bileşen puanı</th><th>Toplamdaki payı</th><th>Katkısı (puan)</th></tr></thead><tbody>${rows}</tbody></table></div>
+  <div style="font-size:12px;color:var(--muted);margin-top:6px;">Toplam = bileşen puanlarının payına göre toplamı: ${a.total}. Veri olmayan bileşenin payı diğerlerine oranlanarak dağıtılır. Ders yükü olmayan hocaya puan verilmez. Payları “Ağırlıklar ve hedefler” bölümünden değiştirebilirsiniz.</div>`;
+}
+function efToggle(id){ const r=document.getElementById('efd_'+id); if(r) r.style.display=r.style.display==='none'?'':'none'; }
 let efOff=0;
 function efShift(n){ efOff=Math.max(0,efOff+n); renderEffScore($('#content')); }
 function renderEffScore(c){
@@ -10578,11 +10598,11 @@ function renderEffScore(c){
   const cell=(x)=>x?`<td title="${escHtml(x.raw)}">%${Math.round(x.v)}<div style="font-size:11px;color:var(--muted);">${escHtml(x.raw)}</div></td>`:'<td style="color:var(--muted)">—</td>';
   const to=R.to, from=to.slice(0,7)+'-01', sum=Object.keys(EF_DEF).reduce((a,k)=>a+(Number(cfg.w[k])||0),0);
   const upL=(DB.levelLog||[]).filter(x=>!x.base).sort((a,b)=>String(b.at).localeCompare(String(a.at))).slice(0,15);
-  c.innerHTML=`<div class="note-banner" style="margin-bottom:12px;font-size:13px;">Antrenörler yalnızca kendi toplam puanını ve ↑/↓ yönünü görür. Bileşenler, yüzdeler ve ağırlıklar sadece bu sayfada görünür. Puan, siz uygulamayı açtıkça güncellenir.</div>
+  c.innerHTML=`<div class="note-banner" style="margin-bottom:12px;font-size:13px;">Antrenörler yalnızca kendi toplam puanını ve ↑/↓ yönünü görür. Bileşenler, yüzdeler ve ağırlıklar sadece bu sayfada görünür. Puan, siz uygulamayı açtıkça güncellenir. <b>Bir hocanın toplam puanına dokunun veya üzerine gelin: puanın nasıl hesaplandığını görürsünüz.</b></div>
   <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px;"><b>${escHtml(fmtDate(from))} – ${escHtml(fmtDate(to))}</b><span style="color:var(--muted);font-size:12.5px;">(ay bazında: ayın başından bugüne; önceki sütun geçen ayın tamamı)</span><span style="flex:1"></span>
    <button class="btn sm" onclick="efShift(1)">← Önceki ay</button>${efOff?'<button class="btn sm" onclick="efShift(-1)">Sonraki →</button>':''}</div>
   <div class="card" style="padding:0;overflow:auto;"><table><thead><tr><th>#</th><th>Antrenör</th><th>Toplam</th><th>Önceki</th>${Object.keys(EF_DEF).map(k=>`<th>${EF_LBL[k]}<div style="font-size:11px;font-weight:400;color:var(--muted);">%${Number(cfg.w[k])||0} ağırlık</div></th>`).join('')}</tr></thead><tbody>
-  ${ids.map((id,i)=>{ const a=R.cur[id], b=R.prev[id]; return `<tr><td>${i+1}</td><td class="name-cell">${escHtml(coachName(id))}</td><td><b style="font-size:17px;">${a.total}</b></td><td>${b&&b.total!==null?b.total:'—'} ${arrow(a.total,b?b.total:null)}</td>${Object.keys(EF_DEF).map(k=>cell(a.c[k])).join('')}</tr>`; }).join('')||'<tr><td colspan="10" style="padding:16px;color:var(--muted);">Bu dönemde puan hesaplanacak ders verisi yok.</td></tr>'}
+  ${ids.map((id,i)=>{ const a=R.cur[id], b=R.prev[id]; return `<tr><td>${i+1}</td><td class="name-cell">${escHtml(coachName(id))}</td><td style="cursor:pointer;" role="button" tabindex="0" title="${escHtml(efTitle(a,cfg))}" onclick="efToggle('${escHtml(id)}')" onkeydown="if(event.key==='Enter')efToggle('${escHtml(id)}')"><b style="font-size:17px;">${a.total}</b> <span style="font-size:12px;color:var(--aqua);">ⓘ</span></td><td>${b&&b.total!==null?b.total:'—'} ${arrow(a.total,b?b.total:null)}</td>${Object.keys(EF_DEF).map(k=>cell(a.c[k])).join('')}</tr><tr id="efd_${escHtml(id)}" style="display:none;"><td colspan="10" style="background:rgba(120,120,120,.07);padding:12px 16px;">${efExplain(id,a,cfg)}</td></tr>`; }).join('')||'<tr><td colspan="10" style="padding:16px;color:var(--muted);">Bu dönemde puan hesaplanacak ders verisi yok.</td></tr>'}
   </tbody></table></div>
   ${none.length?`<div style="font-size:12.5px;color:var(--muted);margin-top:6px;">Bu dönemde dersi görünmeyen hocalar puan almadı: ${none.map(x=>escHtml(x.name)).join(', ')}</div>`:''}
   <div style="font-size:12px;color:var(--muted);margin-top:6px;">Verisi olmayan bileşen (örneğin yeterli puan veya geçiş yok) "—" görünür ve ağırlığı diğer bileşenlere dağıtılır. Kiracı ve dış antrenör dersleri hesaba girmez.</div>
