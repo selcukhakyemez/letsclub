@@ -1883,7 +1883,7 @@ function removeCoach(id){
   if(pl.length) return {ok:false,msg:`${co.name} için ${pl.length} aktif özel ders kaydı var. Önce iptal edin.`};
   DB.coaches=DB.coaches.filter(x=>x.id!==id);
   if(DB.photos) delete DB.photos['coach:'+id];
-  if(DB.currentUser.coachId===id) DB.currentUser.coachId=DB.coaches[0].id;
+  if(DB.currentUser.coachId===id) DB.currentUser.coachId=(DB.coaches.find(x=>!x.admin)||DB.coaches[0]).id;
   save(); return {ok:true,msg:`${co.name} silindi.`};
 }
 function groupToCfg(g){
@@ -6254,13 +6254,13 @@ function cTitle(s){
 (function(){
   const _as=athSubmit;
   athSubmit=function(){
-    const el=document.getElementById('af_joined'); const jd=el?el.value:''; const edit=window.__athEdit; const before=DB.athletes.length;
+    const el=document.getElementById('af_joined'); const jd=el?el.value:''; const edit=window.__athEdit; const before=DB.athletes.length; const beforeIds=new Set(DB.athletes.map(x=>x.id));
     _as();
     if(role!=='admin'||!/^\d{4}-\d{2}-\d{2}$/.test(jd)||jd>todayStr()) return;
     const er=document.getElementById('af_result'); const shown=er&&er.style.display==='block';
     const onlyDate=shown&&edit&&/Değişiklik yapmadınız/.test(er.textContent||'');
     if(shown&&!onlyDate) return;
-    const a=edit?DB.athletes.find(x=>x.id===edit):(DB.athletes.length>before?DB.athletes[DB.athletes.length-1]:null);
+    const a=edit?DB.athletes.find(x=>x.id===edit):(DB.athletes.length>before?DB.athletes.find(x=>!beforeIds.has(x.id)):null);
     if(a&&a.joined!==jd){ a.joined=jd; save(); if(onlyDate){ mgmtMsg='Katılış tarihi güncellendi.'; closeDrawer(); } if(route==='athletes') renderAthletes($('#content')); }
   };
 })();
@@ -11155,7 +11155,7 @@ function pnGroups(){ const m={}; pnLessons().forEach(l=>{ (m[l.athlete]=m[l.athl
   const td=todayStr(); return Object.keys(m).map(id=>{ const ls=m[id].slice().sort((x,y)=>(x.date+plT(x.hour)).localeCompare(y.date+plT(y.hour)));
     return {id,name:athleteName(id),ls,done:ls.filter(l=>l.status==='Onaylandı'&&l.date<=td).length,planned:ls.filter(l=>!(l.status==='Onaylandı'&&l.date<=td)).length,
       coaches:[...new Set(ls.map(l=>l.coach).filter(Boolean))].map(c=>coachName(c)).join(', '),pools:[...new Set(ls.map(l=>l.pool).filter(Boolean))].join(', '),left:athleteRemaining(id)}; })
-    .sort((a,b)=>String(a.ls[0].date).localeCompare(String(b.ls[0].date))); }
+    .sort((a,b)=>String(a.name).localeCompare(String(b.name),'tr')); }
 function pnCanLink(){ return role==='admin'&&(!window.__asst||(asstHas('privateLessons')&&asstHas('plFinance'))); }
 function renderPlNoPkg(c){
   if(role!=='admin'){ c.innerHTML=''; return; } const G=pnGroups(); const asst=!!window.__asst;
@@ -11182,6 +11182,14 @@ function pnLinkCore(aid){
   return {n,left};
 }
 
+/* ============ ALFABETİK SIRA: sıralaması olmayan listeler (yönetici en üstte) (blk59) ============ */
+function sortBaseLists(){
+  try{ const tr=(a,b)=>String(a.name||'').localeCompare(String(b.name||''),'tr');
+    if(Array.isArray(DB.coaches)) DB.coaches.sort((a,b)=>((b.admin||b.id===ADM_COACH_ID)?1:0)-((a.admin||a.id===ADM_COACH_ID)?1:0)||tr(a,b));
+    if(Array.isArray(DB.athletes)) DB.athletes.sort(tr);
+    if(Array.isArray(DB.parents)) DB.parents.sort(tr);
+  }catch(e){ console.error(e); } }
+{ const _r=render; render=function(){ sortBaseLists(); return _r.apply(this,arguments); }; }
 /* ============ INIT ============ */
 boot();
 </script>
