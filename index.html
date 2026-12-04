@@ -11257,6 +11257,14 @@ document.addEventListener('keydown',e=>{ if(e.key!=='Enter') return; const el=e.
   let tm=null; const sched=()=>{ clearTimeout(tm); tm=setTimeout(nmEnhance,60); };
   try{ const mo=new MutationObserver(sched); ['content','drawer'].forEach(id=>{ const r=document.getElementById(id); if(r) mo.observe(r,{childList:true,subtree:true,characterData:true}); }); }catch(e){} })();
 
+/* ============ YOKLAMA: atanan hoca yalnızca atandığı günün yoklamasını görür/kaydeder (blk61) ============ */
+function attDayOk(gid,ds){ if(role!=='coach') return true; const g=DB.groups.find(x=>x.id===gid); if(!g) return true; return coachDayResp(g,ds); }
+function attDayGuard(){ try{ const g=document.getElementById('attGroup'), d=document.getElementById('attDate'), w=document.getElementById('attGridWrap'); if(!g||!d||!w) return; let n=document.getElementById('attDayNote'); const ok=attDayOk(g.value,d.value);
+    if(ok){ if(n) n.remove(); return; }
+    w.innerHTML=''; if(!n){ n=document.createElement('div'); n.id='attDayNote'; n.className='empty'; w.parentNode.insertBefore(n,w); }
+    n.textContent='Bu grubun '+fmtDate(d.value)+' günü yoklaması size atanmamış. Yalnızca atandığınız günlerin yoklamasını görebilir ve alabilirsiniz.'; }catch(e){ console.error(e); } }
+{ const _ra=renderAttendance; renderAttendance=function(c){ _ra(c); try{ ['attGroup','attDate'].forEach(id=>{ const el=document.getElementById(id); if(el){ const old=el.onchange; el.onchange=function(ev){ if(old) old.call(this,ev); attDayGuard(); }; } }); attDayGuard(); }catch(e){ console.error(e); } };
+  const _sa=saveAttendance; saveAttendance=function(){ const g=document.getElementById('attGroup'), d=document.getElementById('attDate'); if(g&&d&&!attDayOk(g.value,d.value)){ alert('Bu günün yoklaması size atanmamış.'); return; } return _sa.apply(this,arguments); }; }
 /* ============ INIT ============ */
 boot();
 </script>
