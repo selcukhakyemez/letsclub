@@ -7032,7 +7032,7 @@ function cGroupToday(g){ const ds=todayStr(); if(g.startDate&&ds<g.startDate) re
 function cMyTodayHtml(){
   const ds=todayStr(), rows=[], notes=[];
   const kids=(role==='parent'||role==='athlete')?visibleAthletes():null;
-  const gs=kids?[...new Set(kids.map(k=>k.group).filter(Boolean))].map(id=>DB.groups.find(g=>g.id===id)).filter(Boolean):visibleGroups();
+  const gs=kids?[...new Set(kids.map(k=>k.group).filter(Boolean))].map(id=>DB.groups.find(g=>g.id===id)).filter(Boolean):visibleGroups().filter(g=>role!=='coach'||coachDayResp(g,ds));
   gs.filter(cGroupToday).sort((a,b)=>String(gTimeOn(a,ds)).localeCompare(String(gTimeOn(b,ds)))||cTrCmp(a.name,b.name)).forEach(g=>{
     const who=kids?kids.filter(k=>k.group===g.id).map(k=>escHtml(k.name)).join(', '):'';
     rows.push('<tr'+(kids?'':' class="rowlink" onclick="showGroupMembers(\''+g.id+'\')"')+'><td>'+escHtml(g.name)+(who?'<div style="font-size:12px;color:var(--muted);">'+who+'</div>':'')+'</td><td>'+gTimeOn(g,ds)+'</td><td>'+escHtml(gPoolOn(g,ds))+'</td><td>'+escHtml(cEffName(g,ds))+'</td></tr>');
@@ -10111,7 +10111,13 @@ function famGoalHtml(k){
     }catch(e){ console.error(e); } }; }
 /* --- antrenör / yardımcı: Bugün kartı --- */
 function attTaken(gid,ds){ const r=(DB.attendanceLog||{})[gid+'|'+ds]; return !!(r&&Object.keys(r).length); }
-function coachTodayList(){ const ds=todayStr(); let gs=[]; try{ gs=visibleGroups().filter(cGroupToday); }catch(e){} return gs.sort((a,b)=>String(gTimeOn(a,ds)).localeCompare(String(gTimeOn(b,ds)))); }
+function coachDayResp(g,ds){ /* grup bu hocanın kendi grubu mu, yoksa yalnızca o gün için mi atanmış? */
+  const me=(DB.currentUser||{}).coachId; if(!me) return true; if(g.coach===me||g.assistant===me) return true;
+  try{ if(subGroupIds(me,ds).indexOf(g.id)>-1) return true; }catch(e){}
+  if((DB.dayHelpers||[]).some(h=>h.coach===me&&h.group===g.id&&h.date===ds)) return true;
+  if((DB.coachSwaps||[]).some(x=>x.coach===me&&x.group===g.id&&x.date===ds)) return true;
+  return false; }
+function coachTodayList(){ const ds=todayStr(); let gs=[]; try{ gs=visibleGroups().filter(cGroupToday).filter(g=>role!=='coach'||coachDayResp(g,ds)); }catch(e){} return gs.sort((a,b)=>String(gTimeOn(a,ds)).localeCompare(String(gTimeOn(b,ds)))); }
 function attLate(g,ds){ const t=String(gTimeOn(g,ds)||''); const m=/-(\d{1,2}):(\d{2})/.exec(t); if(!m) return false; const n=new Date(); return (n.getHours()*60+n.getMinutes())>(+m[1]*60+ +m[2]); }
 function coachPendingAtt(){ const ds=todayStr(); return coachTodayList().filter(g=>!attTaken(g.id,ds)&&!gCancelled(g,ds)&&attLate(g,ds)).length; }
 function attQuick(gid){ if(!hubItem('attendance')) return; route='attendance'; render(); const s=document.getElementById('attGroup'); if(s){ s.value=gid; if(s.onchange) s.onchange(); } }
