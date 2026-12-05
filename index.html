@@ -11277,6 +11277,71 @@ function dashTodayLoad(){
   const lessons=gs.filter(g=>{ try{ return !mergeSkip(g,ds); }catch(e){ return true; } }).length;
   const pl=(DB.privateLessons||[]).filter(l=>!l._stub&&l.date===ds&&(l.status==='Onaylandı'||l.status==='Onay bekliyor')); pl.forEach(l=>{ if(l.athlete) ath.add(l.athlete); });
   return {groups:lessons,priv:pl.length,total:lessons+pl.length,athletes:ath.size}; }
+/* ============ EK GRUP: sporcu başka günlerde başka gruba da katılır (blk63) ============ */
+if(C_COLLS.indexOf('extraGroups')<0) C_COLLS.push('extraGroups');
+if(!SB_SPECS.some(s=>s.c==='extraGroups')) SB_SPECS.push({c:'extraGroups',t:'arr'});
+if(typeof AU_COLL==='object') AU_COLL.extraGroups='Ek grup';
+const EG_DAYS=[[1,'Pzt'],[2,'Sal'],[3,'Çar'],[4,'Per'],[5,'Cum'],[6,'Cmt'],[0,'Paz']];
+function egOn(e,ds){ if(!e||ds<e.from) return false; if(e.to&&ds>e.to) return false; return (e.days||[]).indexOf(parseYmd(ds).getDay())>-1; }
+function egForGroup(gid,ds){ return (DB.extraGroups||[]).filter(e=>e.group===gid&&egOn(e,ds)); }
+function egOf(aid){ return (DB.extraGroups||[]).filter(e=>e.athlete===aid).sort((a,b)=>String(b.from).localeCompare(String(a.from))); }
+{ const o=cRoster; cRoster=function(gid,ds){ const base=o(gid,ds); try{ const ids=new Set(base.map(a=>a.id)); egForGroup(gid,ds).forEach(e=>{ const a=DB.athletes.find(x=>x.id===e.athlete); if(a&&a.status==='active'&&!ids.has(a.id)){ base.push(a); ids.add(a.id); } }); }catch(er){ console.error(er); } return base; }; }
+function egDaysText(e){ return EG_DAYS.filter(d=>(e.days||[]).indexOf(d[0])>-1).map(d=>d[1]).join('/'); }
+function egCheck(f){
+  const e=[], warn=[]; const a=DB.athletes.find(x=>x.id===f.athlete); const g=DB.groups.find(x=>x.id===f.group);
+  if(!a) e.push('Sporcu bulunamadı.'); if(!g) e.push('Grup seçin.');
+  if(a&&g&&a.group===g.id) e.push('Bu zaten sporcunun ana grubu.');
+  const days=(f.days||[]).map(Number); if(!days.length) e.push('En az bir gün seçin.');
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(f.from||'')) e.push('Başlangıç tarihi geçersiz.'); if(f.to&&(!/^\d{4}-\d{2}-\d{2}$/.test(f.to)||f.to<f.from)) e.push('Bitiş tarihi başlangıçtan önce olamaz.');
+  if(String(f.note||'').length>100) e.push('Not en çok 100 karakter olabilir.');
+  if(e.length) return {errors:e,warn};
+  const gd=groupDows(g); days.forEach(d=>{ if(!gd.has(d)) e.push((EG_DAYS.find(x=>x[0]===d)||[0,'?'])[1]+' günü bu grubun ders günü değil.'); });
+  if(e.length) return {errors:e,warn};
+  // çakışma: aynı gün, ana grup veya başka ek grupla saat çakışması
+  const slot=(gr,dow)=>{ const b=gBlocks(gr).find(x=>gBlockDows(x).has(dow)); return b?gBlockMin(b):null; };
+  const mg=DB.groups.find(x=>x.id===a.group);
+  days.forEach(d=>{ const t=slot(g,d); if(!t) return;
+    if(mg){ const m=slot(mg,d); if(m&&plOverlap(m,t)) e.push((EG_DAYS.find(x=>x[0]===d)||[0,'?'])[1]+' günü ana grubuyla ('+mg.name+') saati çakışıyor.'); }
+    egOf(a.id).filter(x=>x.id!==f.id&&x.group!==g.id&&(!x.to||x.to>=f.from)&&(!f.to||x.from<=f.to)&&x.days.indexOf(d)>-1).forEach(x=>{ const og=DB.groups.find(y=>y.id===x.group); const m=og&&slot(og,d); if(m&&plOverlap(m,t)) e.push((EG_DAYS.find(z=>z[0]===d)||[0,'?'])[1]+' günü başka ek grubuyla ('+og.name+') saati çakışıyor.'); }); });
+  if(e.length) return {errors:e,warn};
+  if(egOf(a.id).some(x=>x.group===g.id&&x.id!==f.id&&(!x.to||x.to>=f.from)&&(!f.to||x.from<=f.to))) e.push('Bu grup için bu tarihlerde zaten bir ek grup kaydı var.');
+  // kontenjan uyarısı: ilk eşleşen tarihte
+  let probe=f.from; for(let i=0;i<14;i++){ if(days.indexOf(parseYmd(probe).getDay())>-1) break; probe=fbAddDays(probe,1); }
+  try{ const n=cRoster(g.id,probe).length; if(g.capacity&&n>=g.capacity) warn.push(g.name+' '+fmtDate(probe)+' günü dolu ('+n+'/'+g.capacity+').'); }catch(er){}
+  return {errors:e,warn};
+}
+function egSave(f){
+  if(role!=='admin'||window.__asst) return {ok:false,errors:['Ek grubu yalnızca yönetici tanımlar.']};
+  cEnsure(); const c=egCheck(f); if(c.errors.length) return {ok:false,errors:c.errors,warn:c.warn};
+  const rec={id:cUid('eg'),athlete:f.athlete,group:f.group,days:f.days.map(Number).sort(),from:f.from,to:f.to||'',note:String(f.note||'').trim(),createdAt:todayStr()};
+  DB.extraGroups.push(rec); save(); return {ok:true,id:rec.id,errors:[],warn:c.warn};
+}
+function egRemove(id){ if(role!=='admin'||window.__asst) return {ok:false,errors:['Yalnızca yönetici kaldırır.']}; const n=(DB.extraGroups||[]).length; DB.extraGroups=(DB.extraGroups||[]).filter(e=>e.id!==id); if(DB.extraGroups.length!==n) save(); return {ok:true,errors:[]}; }
+function egBoxHtml(aid){
+  const a=DB.athletes.find(x=>x.id===aid); if(!a) return ''; const l=egOf(aid);
+  return `<div id="eg_box" class="card" style="margin-bottom:12px;"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap;"><b>Ek gruplar</b><button class="btn sm primary" onclick="egOpen('${aid}')">+ Ek grup</button></div>
+   <div style="font-size:12px;color:var(--muted);margin-top:4px;">Ana grup değişmez; sporcu seçilen günlerde ek grubun yoklama listesinde de görünür. Aidat ana gruba göre kalır.</div>
+   ${l.map(e=>{ const g=DB.groups.find(x=>x.id===e.group); return `<div style="display:flex;justify-content:space-between;gap:8px;font-size:13px;margin-top:6px;border-top:1px solid var(--line);padding-top:6px;"><span><b>${escHtml(g?g.name:'—')}</b> · ${escHtml(egDaysText(e))} · ${escHtml(fmtDate(e.from))} – ${e.to?escHtml(fmtDate(e.to)):'süresiz'}${e.note?' · '+escHtml(e.note):''}</span><button class="btn sm danger" onclick="egDel('${e.id}','${aid}')">Kaldır</button></div>`; }).join('')||'<div style="font-size:12.5px;color:var(--muted);margin-top:6px;">Ek grup yok.</div>'}</div>`;
+}
+function egOpen(aid){
+  const a=DB.athletes.find(x=>x.id===aid); if(!a) return; window.egAth=aid;
+  const gs=DB.groups.filter(g=>g.id!==a.group).sort((x,y)=>String(x.name).localeCompare(String(y.name),'tr'));
+  openDrawerHtml(`<div class="drawer-head"><div><div style="font-weight:800;font-size:16px;">Ek grup · ${escHtml(a.name)}</div></div><button class="close-x" onclick="closeDrawer()">✕</button></div>
+  <div class="drawer-body" style="padding-top:14px;"><div class="field"><label for="eg_g">Grup</label><select id="eg_g" onchange="egDaysFill()"><option value="">Seçin</option>${gs.map(g=>`<option value="${escHtml(g.id)}">${escHtml(g.name)} (${escHtml(gSchedText(g))})</option>`).join('')}</select></div>
+  <div class="field"><label>Hangi günler</label><div id="eg_days" style="display:flex;gap:10px;flex-wrap:wrap;font-size:13px;"><span style="color:var(--muted);">Önce grup seçin.</span></div></div>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;"><div class="field"><label for="eg_f">Başlangıç</label><input id="eg_f" type="date" value="${todayStr()}"></div><div class="field"><label for="eg_t">Bitiş (boşsa süresiz)</label><input id="eg_t" type="date"></div></div>
+  <div class="field"><label for="eg_n">Not</label><input id="eg_n" maxlength="100"></div>
+  <div id="eg_r" role="alert" style="font-size:12.5px;min-height:16px;color:var(--red);"></div><button class="btn primary" onclick="egSaveUi()">Kaydet</button></div>`);
+}
+function egDaysFill(){ const g=DB.groups.find(x=>x.id===document.getElementById('eg_g').value); const box=document.getElementById('eg_days'); if(!g){ box.innerHTML='<span style="color:var(--muted);">Önce grup seçin.</span>'; return; }
+  const gd=groupDows(g); box.innerHTML=EG_DAYS.filter(d=>gd.has(d[0])).map(d=>{ const b=gBlocks(g).find(x=>gBlockDows(x).has(d[0])); return `<label style="display:flex;gap:4px;align-items:center;"><input type="checkbox" class="eg-d" value="${d[0]}" checked> ${d[1]} <span style="color:var(--muted);">${escHtml(b?b.time:'')}</span></label>`; }).join(''); }
+function egSaveUi(){ const v=id=>document.getElementById(id).value; const days=Array.from(document.querySelectorAll('.eg-d:checked')).map(x=>Number(x.value));
+  const f={athlete:window.egAth,group:v('eg_g'),days,from:v('eg_f'),to:v('eg_t'),note:v('eg_n')}; const c=egCheck(f); const r=document.getElementById('eg_r');
+  if(c.errors.length){ r.textContent=c.errors.join(' '); return; } if(c.warn.length&&!confirm(c.warn.join(' ')+'\nYine de eklensin mi?')) return;
+  const s=egSave(f); if(!s.ok){ r.textContent=s.errors.join(' '); return; } closeDrawer(); mgmtMsg='Ek grup eklendi.'; render(); setTimeout(()=>{ try{ openAthlete(window.egAth); }catch(e){} },0); }
+function egDel(id,aid){ if(!confirm('Ek grup kaydı kaldırılsın mı?')) return; egRemove(id); render(); setTimeout(()=>{ try{ openAthlete(aid); }catch(e){} },0); }
+{ const _oa2=openAthlete; openAthlete=function(id){ _oa2(id); try{ if(role!=='admin'||window.__asst) return; const body=document.querySelector('#drawer .drawer-body'); if(!body||body.querySelector('#eg_box')) return; const apc=body.querySelector('#apc_box'); const h=egBoxHtml(id); if(!h) return; if(apc) apc.insertAdjacentHTML('afterend',h); else body.insertAdjacentHTML('afterbegin',h); }catch(e){ console.error(e); } }; }
+
 /* ============ INIT ============ */
 boot();
 </script>
