@@ -661,7 +661,7 @@ function renderDashboardBase(c){
   c.innerHTML=`
   <div class="grid kpi">
     <div class="card" style="grid-column:1/-1;"><div class="label">Aktif Sporcu</div><div class="val">${activeAthletes}</div>${dashActiveTable(AS)}</div>
-    <div class="card"><div class="label">Bugünkü Ders</div><div class="val">${todayGroups.length}</div><div class="delta">${DB.groups.reduce((s,g)=>s+g.enrolled,0)} sporcu programda</div></div>
+    <div class="card"><div class="label">Bugünkü Ders</div><div class="val">${dashTodayLoad().total}</div><div class="delta">${dashTodayLoad().groups} grup + ${dashTodayLoad().priv} özel ders · ${dashTodayLoad().athletes} sporcu</div></div>
     <div class="card"><div class="label">Bu Ay Tahsilat</div><div class="val">${money(paidThisMonth)}</div><div class="delta">${paidMonth.length} ödeme</div></div>
     <div class="card"><div class="label">Gecikmiş Ödeme</div><div class="val">${money(overdueSum)}</div><div class="delta down">${overdue.length} sporcu</div></div>
     <div class="card"><div class="label">Deneme Dersi</div><div class="val">${trialCount}</div><div class="delta">deneme sürecinde</div></div>
@@ -7586,7 +7586,7 @@ renderLeaves=function(c){
     <button class="btn primary" onclick="swAddUi()">Kaydet</button></div>
     <div id="sw_info" style="font-size:12.5px;color:var(--muted);margin-top:6px;"></div><div id="sw_res" role="alert" style="font-size:12.5px;margin-top:6px;"></div></div>`;
   }
-  h+=list.map(s=>{ const g=DB.groups.find(x=>x.id===s.group); return `<div class="card" style="margin-bottom:8px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center;"><div><b>${escHtml(fmtDate(s.date))}</b> · ${escHtml(g?g.name:'—')}${g?' · '+escHtml(gTimeOn(g,s.date)):''}<div style="font-size:12.5px;color:var(--muted);">${escHtml(coachName(s.orig))} yerine <b>${escHtml(coachName(s.coach))}</b>${s.note?' · '+escHtml(s.note):''}</div></div>${adm&&s.date>=today?`<button class="btn sm danger" onclick="swRemoveUi('${s.id}')">Kaldır</button>`:''}</div>`; }).join('')||'<div class="card"><div class="empty">Hoca değişikliği yok</div></div>';
+  h+=(lhLim(list,'sw').map(s=>{ const g=DB.groups.find(x=>x.id===s.group); return `<div class="card" style="margin-bottom:8px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center;"><div><b>${escHtml(fmtDate(s.date))}</b> · ${escHtml(g?g.name:'—')}${g?' · '+escHtml(gTimeOn(g,s.date)):''}<div style="font-size:12.5px;color:var(--muted);">${escHtml(coachName(s.orig))} yerine <b>${escHtml(coachName(s.coach))}</b>${s.note?' · '+escHtml(s.note):''}</div></div>${adm&&s.date>=today?`<button class="btn sm danger" onclick="swRemoveUi('${s.id}')">Kaldır</button>`:''}</div>`; }).join('')||'<div class="card"><div class="empty">Hoca değişikliği yok</div></div>')+lhMore(list,'sw');
   c.insertAdjacentHTML('beforeend',h);
 };
 
@@ -7678,7 +7678,7 @@ renderLeaves=function(c){
   <div class="field" style="margin:0;"><label for="cc_r">Neden</label><select id="cc_r">${CC_REASONS.map(x=>`<option>${escHtml(x)}</option>`).join('')}</select></div>
   <div class="field" style="margin:0;flex:1;min-width:140px;"><label for="cc_n">Not</label><input id="cc_n" maxlength="200"></div>
   <button class="btn primary" onclick="ccAddUi()">Dersi kapat</button></div><div id="cc_res" role="alert" style="font-size:12.5px;margin-top:6px;"></div></div>`+
-  list.map(x=>{ const g=DB.groups.find(y=>y.id===x.group); return `<div class="card" style="margin-bottom:8px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center;"><div><b>${escHtml(fmtDate(x.date))}</b> · ${escHtml(g?g.name:'—')}<div style="font-size:12.5px;color:var(--muted);">${escHtml(x.reason)}${x.note?' · '+escHtml(x.note):''}</div></div><button class="btn sm" onclick="ccRemoveUi('${x.id}')">Geri al</button></div>`; }).join(''));
+  lhLim(list,'cc').map(x=>{ const g=DB.groups.find(y=>y.id===x.group); return `<div class="card" style="margin-bottom:8px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center;"><div><b>${escHtml(fmtDate(x.date))}</b> · ${escHtml(g?g.name:'—')}<div style="font-size:12.5px;color:var(--muted);">${escHtml(x.reason)}${x.note?' · '+escHtml(x.note):''}</div></div><button class="btn sm" onclick="ccRemoveUi('${x.id}')">Geri al</button></div>`; }).join('')+lhMore(list,'cc'));
 };
 const _saveAttendance5=saveAttendance;
 saveAttendance=function(){ const gid=(document.getElementById('attGroup')||{}).value, d=(document.getElementById('attDate')||{}).value; if(gid&&d&&gCancelled(gid,d)){ if(typeof cToast==='function') cToast('Bu ders iptal edildi; yoklama alınamaz.'); else alert('Bu ders iptal edildi; yoklama alınamaz.'); return; } return _saveAttendance5.apply(this,arguments); };
@@ -9954,7 +9954,7 @@ function hubTile(h){ const b=hubBadge(h), tgt=h.items.length===1?h.items[0]:'hub
 function hubChips(){
   const k=hubKey(), L=[]; const has=r=>!!hubItem(r); const nb=r=>{ try{ return Number(navBadge(r))||0; }catch(e){ return 0; } };
   const od=hubOver(); const odSum=od.reduce((s,p)=>s+(Number(p.amount)||0),0);
-  let today=0; try{ today=(cTodayGroups()||[]).length; }catch(e){}
+  let today=0; try{ today=(k==='admin'||k==='accountant'?dashTodayLoad().total:(cTodayGroups()||[]).length); }catch(e){}
   if(k==='admin'){ let pend=0,neu=0; try{ pend=pendingCount(); }catch(e){} try{ neu=cNewItems().length; }catch(e){}
     L.push(['📅','Bugünkü ders',today,'dailylessons',0],['🔔','Bekleyen onay',pend,'approvals',pend>0],['🆕','Yeni kayıt',neu,'newitems',neu>0],['💳','Geciken ödeme',od.length?od.length+' · '+money(odSum):'Yok','payments',od.length>0]); }
   else if(k==='asst'){ L.push(['📅','Bugünkü ders',today,has('dailylessons')?'dailylessons':'schedule',0]); }
@@ -11265,6 +11265,18 @@ function attDayGuard(){ try{ const g=document.getElementById('attGroup'), d=docu
     n.textContent='Bu grubun '+fmtDate(d.value)+' günü yoklaması size atanmamış. Yalnızca atandığınız günlerin yoklamasını görebilir ve alabilirsiniz.'; }catch(e){ console.error(e); } }
 { const _ra=renderAttendance; renderAttendance=function(c){ _ra(c); try{ ['attGroup','attDate'].forEach(id=>{ const el=document.getElementById(id); if(el){ const old=el.onchange; el.onchange=function(ev){ if(old) old.call(this,ev); attDayGuard(); }; } }); attDayGuard(); }catch(e){ console.error(e); } };
   const _sa=saveAttendance; saveAttendance=function(){ const g=document.getElementById('attGroup'), d=document.getElementById('attDate'); if(g&&d&&!attDayOk(g.value,d.value)){ alert('Bu günün yoklaması size atanmamış.'); return; } return _sa.apply(this,arguments); }; }
+/* ============ GEÇMİŞ LİSTELERİ: son 5 kayıt (blk62) ============ */
+const LH_N=5, LH_ALL={};
+function lhLim(list,key){ return LH_ALL[key]?list:list.slice(0,LH_N); }
+function lhMore(list,key){ if(list.length<=LH_N) return ''; return `<div style="text-align:center;margin:6px 0 14px;"><button class="btn sm" onclick="lhToggle('${key}')">${LH_ALL[key]?'Yalnızca son '+LH_N+' kaydı göster':'Tümünü göster ('+list.length+')'}</button></div>`; }
+function lhToggle(key){ LH_ALL[key]=!LH_ALL[key]; render(); }
+/* ============ ANA EKRAN: bugünkü ders ve sporcu sayısı (blk62) ============ */
+function dashTodayLoad(){
+  const ds=todayStr(); const gs=cTodayGroups().filter(g=>!gCancelled(g,ds)); const ath=new Set();
+  gs.forEach(g=>{ let r=[]; try{ r=cRoster(g.id,ds)||[]; }catch(e){ r=DB.athletes.filter(a=>a.group===g.id&&a.status==='active'); } r.forEach(a=>ath.add(a.id)); });
+  const lessons=gs.filter(g=>{ try{ return !mergeSkip(g,ds); }catch(e){ return true; } }).length;
+  const pl=(DB.privateLessons||[]).filter(l=>!l._stub&&l.date===ds&&(l.status==='Onaylandı'||l.status==='Onay bekliyor')); pl.forEach(l=>{ if(l.athlete) ath.add(l.athlete); });
+  return {groups:lessons,priv:pl.length,total:lessons+pl.length,athletes:ath.size}; }
 /* ============ INIT ============ */
 boot();
 </script>
