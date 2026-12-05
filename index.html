@@ -11388,8 +11388,8 @@ SB_WRITE.coach.push('raceScores');
 TITLES.race='Yüzme Yarışı'; HUB_DESC.race='Start sesiyle yarış, skor tablosu';
 (function(){ const it={id:'race',label:'Yüzme Yarışı',ic:'🏁'};
   ['admin','coach'].forEach(r=>{ if(NAV[r]&&!NAV[r].some(x=>x.id==='race')) NAV[r].push(it); });
-  const ha=HUB_ADM.find(h=>h.id==='sistem'); if(ha&&ha.items.indexOf('race')<0) ha.items.push('race');
-  const hc=HUB_SPECS.coach.find(h=>h.id==='sistem'); if(hc&&hc.items.indexOf('race')<0) hc.items.push('race');
+  [HUB_ADM,HUB_SPECS.coach].forEach(arr=>{ if(arr.some(h=>h.id==='eglence')) return; const k=arr.findIndex(h=>h.id==='sistem'); const hb={id:'eglence',label:'Eğlence',ic:'🎮',color:'#e11d48',items:['race']}; if(k<0) arr.push(hb); else arr.splice(k,0,hb); });
+  HUB_DESC.hub_eglence='Mini oyunlar';
   ['admin','coach'].forEach(r=>{ const gs=NAV_GROUPS[r]; if(gs&&gs.length&&!gs.some(g=>g[1].indexOf('race')>-1)) gs[gs.length-1][1].push('race'); }); })();
 const RACE={W:760,H:424,X0:102,X1:704,LEN:25,LANES:5,TOP:150,LH:48,DRAG:1.5,IMP:0.5,VMAX:2.6};
 const RACE_CPU=[{n:'Yunus',c:'#38bdf8',s:1.62},{n:'Köpekbalığı',c:'#94a3b8',s:1.88},{n:'Su Samuru',c:'#a16207',s:1.72},{n:'Kaplumbağa',c:'#16a34a',s:1.52}];
@@ -11426,8 +11426,19 @@ function raceInit(){
 function raceAudio(){ if(raceMuted()) return null; try{ if(!rc.audio){ const A=window.AudioContext||window.webkitAudioContext; if(A) rc.audio=new A(); } if(rc.audio&&rc.audio.state==='suspended') rc.audio.resume(); return rc.audio; }catch(e){ return null; } }
 function raceBeep(freq,dur,type,vol){ const a=raceAudio(); if(!a) return; try{ const o=a.createOscillator(), g=a.createGain(); o.type=type||'square'; o.frequency.value=freq; g.gain.value=vol||0.18; o.connect(g); g.connect(a.destination); const t=a.currentTime; g.gain.setValueAtTime(vol||0.18,t); g.gain.exponentialRampToValueAtTime(0.001,t+dur); o.start(t); o.stop(t+dur); }catch(e){} }
 function raceSplash(){ const a=raceAudio(); if(!a) return; try{ const n=Math.floor(a.sampleRate*0.3), b=a.createBuffer(1,n,a.sampleRate), d=b.getChannelData(0); for(let i=0;i<n;i++) d[i]=(Math.random()*2-1)*Math.pow(1-i/n,2); const s=a.createBufferSource(); s.buffer=b; const f=a.createBiquadFilter(); f.type='bandpass'; f.frequency.value=1400; const g=a.createGain(); g.gain.value=0.35; s.connect(f); f.connect(g); g.connect(a.destination); s.start(); }catch(e){} }
+function raceCpuSetup(){
+  const me=raceMe(); let pool=[]; try{ pool=(DB.coaches||[]).filter(c=>c&&c.name&&('rs_'+c.id)!==me.id&&c.id!==ADM_COACH_ID&&!(role==='admin'&&c.id===ADM_COACH_ID)); }catch(e){}
+  const sh=a=>{ a=a.slice(); for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); const t=a[i]; a[i]=a[j]; a[j]=t; } return a; };
+  const pick=sh(pool).slice(0,4).map(c=>{ const p=String(c.name).trim().split(/\s+/); return {first:p[0],last:p.length>1?p[p.length-1]:''}; });
+  const cnt={}; pick.forEach(x=>{ cnt[x.first]=(cnt[x.first]||0)+1; });
+  const names=pick.map(x=>{ let n=cnt[x.first]>1&&x.last?x.first+' '+x.last.charAt(0)+'.':x.first; return n.length>11?n.slice(0,10)+'…':n; });
+  sh(RACE_CPU.map(x=>x.n)).forEach(n=>{ if(names.length<4&&names.indexOf(n)<0) names.push(n); });
+  const sp=sh(RACE_CPU.map(x=>x.s)), cl=sh(RACE_CPU.map(x=>x.c)); const cpus=rc.lanes.filter(s=>!s.me);
+  cpus.forEach((s,i)=>{ s.n=names[i]; s.s=sp[i]; s.c=cl[i]; });
+}
 function raceStart(){
   if(!rc) return; raceAudio(); if(rc.state==='wait'||rc.state==='go') return;
+  raceCpuSetup();
   rc.lanes.forEach(s=>{ s.d=0; s.v=0; s.fin=null; s.started=false; s.react=0; s.tgt=s.s; s.nt=0; });
   rc.state='wait'; rc.waitMs=1800+Math.random()*2700; rc.t0=performance.now(); rc.beepAt=0; rc.msg='Hazır ol…'; rc.res=null;
   const r=document.getElementById('race_res'); if(r) r.textContent=''; const b=document.getElementById('race_btn'); if(b) b.disabled=true;
@@ -11559,6 +11570,8 @@ function raceDraw(){
   if(rc.conf&&rc.conf.length){ rc.conf.forEach(p=>{ p.x+=p.vx*dtd; p.y+=p.vy*dtd; p.vx+=Math.sin(T*3+p.ph)*dtd*30; p.rot+=p.vr*dtd; ctx.save(); ctx.translate(p.x,p.y); ctx.rotate(p.rot); ctx.fillStyle=p.c; ctx.fillRect(-p.sz/2,-p.sz/4,p.sz,p.sz/2); ctx.restore(); }); rc.conf=rc.conf.filter(p=>p.y<H+10); }
 }
 
+(function(){ const _ht=hubTile; hubTile=function(h){ let r=_ht(h); if(h&&h.id==='eglence') r=r.split("hubGo('race')").join("hubGo('hub_eglence')"); return r; };
+  const _hc=hubChips; hubChips=function(){ const L=_hc.apply(this,arguments)||[]; try{ if((role==='admin'||role==='coach')&&!window.__asst&&hubItem('race')){ cEnsure(); const m=(DB.raceScores||[]).find(x=>x.id===raceMe().id); L.push(['🏁','Yüzme Yarışı',m?'Rekor '+raceFmt(m.best):'Oyna','race',0]); } }catch(e){} return L; }; })();
 /* ============ INIT ============ */
 boot();
 </script>
