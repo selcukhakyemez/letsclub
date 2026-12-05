@@ -11342,6 +11342,44 @@ function egSaveUi(){ const v=id=>document.getElementById(id).value; const days=A
 function egDel(id,aid){ if(!confirm('Ek grup kaydı kaldırılsın mı?')) return; egRemove(id); render(); setTimeout(()=>{ try{ openAthlete(aid); }catch(e){} },0); }
 { const _oa2=openAthlete; openAthlete=function(id){ _oa2(id); try{ if(role!=='admin'||window.__asst) return; const body=document.querySelector('#drawer .drawer-body'); if(!body||body.querySelector('#eg_box')) return; const apc=body.querySelector('#apc_box'); const h=egBoxHtml(id); if(!h) return; if(apc) apc.insertAdjacentHTML('afterend',h); else body.insertAdjacentHTML('afterbegin',h); }catch(e){ console.error(e); } }; }
 
+/* ============ SEVİYE YÜKSELTİNCE GRUP ÖNERİSİ (yönetici onayı anında) (blk64) ============ */
+const _lgDecide=decideRequest;
+function lgCands(a,level){ const today=todayStr(); const cur=DB.groups.find(g=>g.id===a.group);
+  const ct=cur&&gBlocks(cur)[0]?gBlocks(cur)[0].time:'';
+  return DB.groups.filter(g=>g.level===level&&g.id!==a.group&&!(g.endDate&&g.endDate<today)).map(g=>{ const full=!!(g.capacity&&g.enrolled>=g.capacity);
+    const sameDay=!!(cur&&anyShare(groupDows(cur),groupDows(g))); const sameTime=!!(sameDay&&gBlocks(g).some(b=>b.time===ct)); return {g,full,sameDay,sameTime}; })
+    .sort((x,y)=>(y.sameTime-x.sameTime)||(y.sameDay-x.sameDay)||(x.full-y.full)||String(x.g.name).localeCompare(String(y.g.name),'tr')); }
+function lgOpen(athId,level,reqId){
+  const a=DB.athletes.find(x=>x.id===athId); if(!a) return; window.lgCtx={athId,level,reqId};
+  const regular=a.group&&a.group!=='private'&&a.group!=='trial'&&DB.groups.some(g=>g.id===a.group);
+  const cands=regular?lgCands(a,level):[]; const pre=cands.find(c=>c.sameDay&&!c.full);
+  const cur=DB.groups.find(g=>g.id===a.group);
+  openDrawerHtml(`<div class="drawer-head"><div><div style="font-weight:800;font-size:16px;">Seviye geçişi · ${escHtml(a.name)}</div><div style="font-size:12.5px;color:var(--muted);">${escHtml(a.level)} → <b>${escHtml(level)}</b>${cur?' · şu an '+escHtml(cur.name)+' ('+escHtml(gSchedText(cur))+')':''}</div></div><button class="close-x" onclick="closeDrawer()">✕</button></div>
+  <div class="drawer-body" style="padding-top:14px;">
+  ${!regular?'<div class="note-banner" style="margin-bottom:10px;">Sporcu bir grupta değil; yalnızca seviye değişecek.</div>':(cands.length?'':`<div class="note-banner" style="margin-bottom:10px;">“${escHtml(level)}” seviyesinde grup bulunamadı. Yalnızca seviye değişecek, grubu daha sonra siz belirleyebilirsiniz.</div>`)}
+  <div style="font-size:12.5px;color:var(--muted);margin-bottom:6px;">Sporcu hangi gruba geçsin? Seçtiğiniz grup bugünden itibaren yoklama listesine eklenir; eski grubun geçmiş yoklamaları kalır.</div>
+  ${cands.map(c=>`<label style="display:flex;gap:8px;align-items:flex-start;padding:8px 0;border-bottom:1px solid var(--line);${c.full?'opacity:.6;':''}"><input type="radio" name="lg_g" value="${escHtml(c.g.id)}"${c.full?' disabled':''}${pre&&pre.g.id===c.g.id?' checked':''} style="margin-top:3px;"><span><b>${escHtml(c.g.name)}</b> · ${escHtml(gSchedText(c.g))}<br><span style="font-size:12.5px;color:var(--muted);">${escHtml(c.g.pool||'')} · ${escHtml(coachName(c.g.coach))} · ${c.g.enrolled}/${c.g.capacity||'—'} sporcu</span>
+   ${c.sameTime?' <span class="badge green">Aynı gün ve saat</span>':(c.sameDay?' <span class="badge blue">Aynı gün</span>':'')}${c.full?' <span class="badge red">Kontenjan dolu</span>':''}</span></label>`).join('')}
+  <label style="display:flex;gap:8px;align-items:center;padding:8px 0;"><input type="radio" name="lg_g" value=""${pre?'':' checked'}> <span>Grubu şimdilik değiştirme (yalnızca seviye değişsin)</span></label>
+  ${cands.some(c=>c.full)?'<div style="font-size:12px;color:var(--amber,#b45309);margin-bottom:6px;">Dolu gruplar seçilemez; sporcuyu oraya taşımak için önce kontenjanı düzenleyin.</div>':''}
+  <div id="lg_r" role="alert" style="color:var(--red);font-size:12.5px;min-height:16px;"></div><button class="btn primary" onclick="lgConfirm()">Seviyeyi uygula</button></div>`);
+}
+function lgConfirm(){
+  const c=window.lgCtx; if(!c||role!=='admin') return; const sel=document.querySelector('input[name=lg_g]:checked'); const gid=sel?sel.value:''; const r=document.getElementById('lg_r');
+  let res; if(c.reqId){ const q=(DB.changeRequests||[]).find(x=>x.id===c.reqId); if(!q||q.status!=='Bekliyor'){ r.textContent='Talep bulunamadı.'; return; }
+      const keep=Object.assign({},q.payload); q.payload=gid?Object.assign({},q.payload,{group:gid}):Object.assign({},q.payload); res=_lgDecide(c.reqId,true,''); if(!res.ok) q.payload=keep; }
+  else res=applyAthleteEdit(c.athId,gid?{level:c.level,group:gid}:{level:c.level},{role:'admin',id:''});
+  if(!res.ok){ r.textContent=(res.errors||[]).join(' ')||'İşlem yapılamadı.'; return; }
+  if(!c.reqId) save();
+  const g=gid&&DB.groups.find(x=>x.id===gid); closeDrawer(); mgmtMsg='Seviye '+c.level+' olarak güncellendi'+(g?' ve sporcu '+g.name+' grubuna geçirildi':'')+'.'; window.lgCtx=null;
+  if(route==='approvals'){ renderApprovals($('#content')); renderNav(); } else render();
+}
+{ const o=lvPromote; lvPromote=function(id){ if(role==='admin'&&!window.__asst){ const a=DB.athletes.find(x=>x.id===id), p=lvProgress(id); if(a&&p&&p.next&&p.complete&&canViewAthlete(id)){ lgOpen(id,p.next,null); return {ok:false,errors:[],deferred:true}; } } return o.apply(this,arguments); }; }
+{ const o=dpPromoteDirect; dpPromoteDirect=function(id){ if(role==='admin'&&!window.__asst){ const a=DB.athletes.find(x=>x.id===id), p=lvProgress(id); if(a&&p&&p.next&&!p.items.length){ lgOpen(id,p.next,null); return; } } return o.apply(this,arguments); }; }
+decideRequest=function(id,approve,reason){ if(approve&&role==='admin'&&!window.__asst){ const q=(DB.changeRequests||[]).find(x=>x.id===id);
+    if(q&&q.status==='Bekliyor'&&q.type==='athlete_edit'&&q.payload&&Object.keys(q.payload).length===1&&q.payload.level&&!window.__lgBypass){ lgOpen(q.athlete,q.payload.level,id); return {ok:false,errors:[],deferred:true}; } }
+  return _lgDecide(id,approve,reason); };
+
 /* ============ INIT ============ */
 boot();
 </script>
