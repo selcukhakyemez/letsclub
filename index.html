@@ -11598,7 +11598,7 @@ function gmBadges(g,d){ d=d||{}; const n=d.n||0, b=d.best||0;
     {k:'rc3',ic:'📈',t:'Rekor kırıcı',h:'Rekorunu 3 kez geliştir',ok:(d.rc||0)>=3},{k:'f12',ic:'⚡',t:'Hızlı parmaklar',h:'12 sn altında bitir',ok:b>0&&b<=12000},{k:'f105',ic:'🚀',t:'Roket',h:'10,5 sn altında bitir',ok:b>0&&b<=10500}];
   return [
     {k:'n1',ic:'⚽',t:'İlk atış',h:'1 oyun tamamla',ok:n>=1},{k:'n10',ic:'🔟',t:'10 oyun',h:'10 oyun tamamla',ok:n>=10},{k:'g10',ic:'🥅',t:'10 gol',h:'Toplam 10 gol at',ok:(d.g||0)>=10},{k:'g50',ic:'🎯',t:'50 gol',h:'Toplam 50 gol at',ok:(d.g||0)>=50},
-    {k:'c5',ic:'📐',t:'Çatal ustası',h:'Toplam 5 çatal golü at',ok:(d.c||0)>=5},{k:'pf1',ic:'🔥',t:'Tam isabet',h:'5 atışın 5\'ini de gole çevir',ok:(d.pf||0)>=1},{k:'b40',ic:'👑',t:'40 puan',h:'Tek oyunda 40 puan yap',ok:b>=40}];
+    {k:'c5',ic:'📐',t:'Çatal ustası',h:'Toplam 5 çatal golü at',ok:(d.c||0)>=5},{k:'pf1',ic:'🔥',t:'Tam isabet',h:'5 atışın 5\'ini de gole çevir',ok:(d.pf||0)>=1},{k:'bg3',ic:'💦',t:'Sektirme ustası',h:'Toplam 3 sektirme golü at',ok:(d.bg||0)>=3},{k:'b40',ic:'👑',t:'40 puan',h:'Tek oyunda 40 puan yap',ok:b>=40}];
 }
 function gmSnap(d){ return d?JSON.parse(JSON.stringify(d)):null; }
 function gmNewBadges(g,before,after){ const o={}; gmBadges(g,before||{}).forEach(x=>{ o[x.k]=x.ok; }); return gmBadges(g,after||{}).filter(x=>x.ok&&!o[x.k]).map(x=>x.ic+' '+x.t); }
@@ -11636,7 +11636,7 @@ let pc=null;
 function penMe(){ const m=raceMe(); return {id:m.id.replace(/^rs_/,'ps_'),name:m.name}; }
 function penTone(f,d,type,vol){ if(!pc||raceMuted()) return; try{ if(!pc.audio){ const A=window.AudioContext||window.webkitAudioContext; if(A) pc.audio=new A(); } const a=pc.audio; if(!a) return; if(a.state==='suspended') a.resume(); const o=a.createOscillator(), g=a.createGain(); o.type=type||'sine'; o.frequency.value=f; o.connect(g); g.connect(a.destination); const t=a.currentTime; g.gain.setValueAtTime(vol||0.16,t); g.gain.exponentialRampToValueAtTime(0.001,t+d); o.start(t); o.stop(t+d); }catch(e){} }
 function renderPen(c){
-  c.innerHTML=`<div class="card" style="padding:12px;"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px;"><div><b>⚽ Sutopu Penaltı Atışı</b><div style="font-size:12.5px;color:var(--muted);">5 atışın var. Kalede istediğin yere dokun, top oraya gitsin. Önünde bir savunmacı var: kırmızı gölge topun geçemeyeceği bölge, gölgenin dışına at. Kaleci her yöne uzanır ve seni okumaya çalışır. Gol 10 puan, çatal (yıldızlı üst köşeler) 15 puan. Çok kenara atarsan direğe çarpabilir.</div></div>
+  c.innerHTML=`<div class="card" style="padding:12px;"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px;"><div><b>⚽ Sutopu Penaltı Atışı</b><div style="font-size:12.5px;color:var(--muted);">5 atışın var. Kalede istediğin yere dokun, top oraya gitsin. Önünde bir savunmacı var: kırmızı gölge topun geçemeyeceği bölge, gölgenin dışına at. Kaleci her yöne uzanır ve seni okumaya çalışır. Gol 10 puan, çatal (yıldızlı üst köşeler) 15 puan. Çok kenara atarsan direğe çarpabilir. <b>Çift dokunma = sektirme</b>: top suya çarpıp gider; alt yarıya gider, savunmacı yalnızca gölgenin ortasında bloklar, kaleci geç yetişir, gol 12 puan (sapması daha fazla).</div></div>
    <label style="font-size:12.5px;display:flex;gap:6px;align-items:center;"><input type="checkbox" id="pen_mute"${raceMuted()?' checked':''} onchange="try{localStorage.setItem('lc_race_mute',this.checked?'1':'0')}catch(e){}"> Sessiz</label></div>
    <canvas id="pen_cv" width="${PEN.W*2}" height="${PEN.H*2}" style="width:100%;max-width:${PEN.W}px;border-radius:12px;display:block;margin:0 auto;touch-action:none;user-select:none;-webkit-user-select:none;cursor:crosshair;" aria-label="Penaltı alanı. Kalede bir noktaya dokunarak şut çekin."></canvas>
    <div style="text-align:center;margin-top:10px;"><button class="btn primary" id="pen_btn" onclick="penStart()">Atışlara başla</button></div><div id="pen_res" role="status" aria-live="polite" style="margin-top:8px;font-size:14px;text-align:center;"></div></div><div id="pen_board">${gmBoardHtml('pen')}</div>`;
@@ -11644,9 +11644,11 @@ function renderPen(c){
 }
 function penInit(){
   const cv=document.getElementById('pen_cv'); if(!cv) return; if(pc&&pc.raf) cancelAnimationFrame(pc.raf);
-  pc={cv,ctx:cv.getContext('2d'),state:'idle',k:0,shots:[],hist:[],pts:0,goals:0,corners:0,msg:'',last:'',kz:-1,kAt:0,hover:null,audio:null,conf:[],def:{x:380,r:24},raf:0};
+  pc={cv,ctx:cv.getContext('2d'),state:'idle',k:0,shots:[],bshots:[],bgoals:0,pend:null,hist:[],pts:0,goals:0,corners:0,msg:'',last:'',kz:-1,kAt:0,hover:null,audio:null,conf:[],def:{x:380,r:24},raf:0};
   const pos=e=>{ const r=cv.getBoundingClientRect(); return {x:(e.clientX-r.left)*PEN.W/Math.max(1,r.width),y:(e.clientY-r.top)*PEN.H/Math.max(1,r.height)}; };
-  cv.addEventListener('pointerdown',e=>{ e.preventDefault&&e.preventDefault(); const p=pos(e); penShoot(p.x,p.y); });
+  cv.addEventListener('pointerdown',e=>{ e.preventDefault&&e.preventDefault(); const p=pos(e); if(!pc||pc.state!=='aim') return; const now=performance.now(), pt=pc.pend;
+    if(pt&&now-pt.t<320&&Math.hypot(p.x-pt.x,p.y-pt.y)<60){ clearTimeout(pt.h); pc.pend=null; penShoot(p.x,p.y,true); }
+    else { if(pt) clearTimeout(pt.h); const q={x:p.x,y:p.y,t:now}; q.h=setTimeout(()=>{ if(pc&&pc.pend===q){ pc.pend=null; penShoot(q.x,q.y,false); } },280); pc.pend=q; } });
   cv.addEventListener('pointermove',e=>{ if(pc) pc.hover=pos(e); });
   cv.addEventListener('pointerleave',()=>{ if(pc) pc.hover=null; });
   pc.raf=requestAnimationFrame(penLoop);
@@ -11654,26 +11656,26 @@ function penInit(){
 function penNewDef(){ const prev=pc.def?pc.def.x:-999; let x=0, n=0; do{ x=320+Math.random()*120; n++; }while(Math.abs(x-prev)<45&&n<20); pc.def={x,r:[24,24,28,32,32][Math.min(4,pc.k)]}; }
 function penStart(){
   if(!pc||pc.state==='aim'||pc.state==='fly'||pc.state==='result') return; penTone(2400,0.22,'sine',0.14); setTimeout(()=>penTone(2400,0.3,'sine',0.14),260);
-  Object.assign(pc,{state:'aim',k:0,shots:[],hist:[],pts:0,goals:0,corners:0,msg:'',last:'',kz:-1,cur:null,conf:[]}); penNewDef();
+  Object.assign(pc,{state:'aim',k:0,shots:[],bshots:[],hist:[],pts:0,goals:0,corners:0,bgoals:0,pend:null,msg:'',last:'',kz:-1,cur:null,conf:[]}); penNewDef();
   const b=document.getElementById('pen_btn'); if(b){ b.disabled=true; b.textContent='Atışlar sürüyor…'; } const r=document.getElementById('pen_res'); if(r) r.textContent='';
 }
 function penKeeperPick(){ const cl=(v,a,b)=>Math.max(a,Math.min(b,v)), pr=0.35+0.08*pc.k;
   if(pc.hist.length&&Math.random()<pr){ const h=pc.hist[Math.floor(Math.random()*pc.hist.length)]; return {x:cl(h.x+(Math.random()*40-20),PEN.GX0+8,PEN.GX1-8),y:cl(h.y+(Math.random()*30-15),PEN.GY0+8,PEN.GY1-8)}; }
   return {x:PEN.GX0+8+Math.random()*(PEN.GX1-PEN.GX0-16),y:PEN.GY0+8+Math.random()*(PEN.GY1-PEN.GY0-16)}; }
-function penShoot(x,y){
-  if(!pc||pc.state!=='aim') return; const k=pc.k, d=pc.def, ax=x+(Math.random()*16-8), ay=y+(Math.random()*16-8);
+function penShoot(x,y,bounce){
+  if(!pc||pc.state!=='aim') return; const k=pc.k, d=pc.def, jt=bounce?32:16; if(bounce&&y<228) y=228; const ax=x+(Math.random()*jt-jt/2), ay=y+(Math.random()*jt-jt/2);
   const inside=ax>=PEN.GX0&&ax<=PEN.GX1&&ay>=PEN.GY0&&ay<=PEN.GY1; let res='goal', blockT=0, xl=0;
   if(inside&&x>=PEN.GX0&&x<=PEN.GX1&&y>=PEN.GY0&&y<=PEN.GY1) pc.hist.push({x,y});
-  if(!inside) res='out'; else { const tb=(PEN.BY-PEN.DY)/(PEN.BY-ay); xl=PEN.BX+(ax-PEN.BX)*tb; if(Math.abs(xl-d.x)<=d.r){ res='block'; blockT=tb; } else if(ax<PEN.GX0+5||ax>PEN.GX1-5||ay<PEN.GY0+5) res='post'; }
-  let kp=penKeeperPick(); if(res==='goal'&&Math.hypot(ax-kp.x,ay-kp.y)<=52+4*k){ res='save'; kp={x:ax,y:ay}; }
-  const catal=res==='goal'&&PEN_CATAL.some(p=>Math.hypot(ax-p.x,ay-p.y)<=PEN.CR); const pts=res==='goal'?(catal?15:10):0;
-  pc.cur={res,pts,corner:catal,tx:ax,ty:ay,flyAt:performance.now(),kx:kp.x,ky:kp.y,blockT,xl}; pc.state='fly'; pc.kAt=performance.now()+120; pc.kz=1; penTone(300,0.12,'triangle',0.2);
+  if(!inside) res='out'; else { const tb=(PEN.BY-PEN.DY)/(PEN.BY-ay); xl=PEN.BX+(ax-PEN.BX)*tb; if(Math.abs(xl-d.x)<=(bounce?d.r*0.65:d.r)){ res='block'; blockT=tb; } else if(ax<PEN.GX0+5||ax>PEN.GX1-5||ay<PEN.GY0+5) res='post'; }
+  let kp=penKeeperPick(); if(res==='goal'&&Math.hypot(ax-kp.x,ay-kp.y)<=52+4*k-(bounce?4:0)){ res='save'; kp={x:ax,y:ay}; }
+  const catal=!bounce&&res==='goal'&&PEN_CATAL.some(p=>Math.hypot(ax-p.x,ay-p.y)<=PEN.CR); const pts=res==='goal'?(catal?15:(bounce?12:10)):0;
+  pc.cur={res,pts,corner:catal,bounce:!!bounce,tx:ax,ty:ay,flyAt:performance.now(),kx:kp.x,ky:kp.y,blockT,xl}; pc.state='fly'; pc.kAt=performance.now()+120; pc.kz=1; penTone(300,0.12,'triangle',0.2); if(bounce) setTimeout(()=>penTone(520,0.1,'sine',0.14),260);
 }
 function penLoop(){ if(!pc||!document.getElementById('pen_cv')){ return; } try{ penStep(); penDraw(); }catch(e){ console.error(e); } pc.raf=requestAnimationFrame(penLoop); }
 function penStep(){
   const now=performance.now();
-  if(pc.state==='fly'&&now-pc.cur.flyAt>=550){ const c=pc.cur; pc.shots.push(c.res); pc.last=c.res; pc.state='result'; pc.resAt=now;
-    if(c.res==='goal'){ pc.pts+=c.pts; pc.goals++; if(c.corner) pc.corners++; pc.msg=c.corner?'ÇATAL! +15 🎯':'GOL! ⚽ +10'; penTone(660,0.12,'sine',0.2); setTimeout(()=>penTone(990,0.25,'sine',0.2),120); }
+  if(pc.state==='fly'&&now-pc.cur.flyAt>=550){ const c=pc.cur; pc.shots.push(c.res); pc.bshots.push(!!c.bounce); pc.last=c.res; pc.state='result'; pc.resAt=now;
+    if(c.res==='goal'){ pc.pts+=c.pts; pc.goals++; if(c.corner) pc.corners++; if(c.bounce) pc.bgoals++; pc.msg=c.corner?'ÇATAL! +15 🎯':c.bounce?'SEKTİRME GOLÜ! 💦 +12':'GOL! ⚽ +10'; penTone(660,0.12,'sine',0.2); setTimeout(()=>penTone(990,0.25,'sine',0.2),120); }
     else if(c.res==='save'){ pc.msg='KURTARDI! 🧤'; penTone(160,0.25,'sawtooth',0.18); }
     else if(c.res==='block'){ pc.msg='BLOKLANDI! 🛡️'; penTone(140,0.2,'square',0.16); }
     else if(c.res==='post'){ pc.msg='DİREK! 😱'; penTone(520,0.08,'square',0.18); }
@@ -11686,7 +11688,7 @@ function penSaveRun(){
   if(!s){ s={id:me.id,name:me.name,best:pts,at:todayStr(),n:0,g:0,c:0,pf:0,sv:PEN_SV}; DB.penScores.push(s); }
   else if(s.sv!==PEN_SV){ Object.assign(s,{name:me.name,best:pts,at:todayStr(),n:0,g:0,c:0,pf:0,sv:PEN_SV}); delete s.wk; delete s.wb; }
   else { s.name=me.name; if(pts>s.best){ s.best=pts; s.at=todayStr(); } }
-  s.n=(s.n||0)+1; s.g=(s.g||0)+pc.goals; s.c=(s.c||0)+pc.corners; if(pc.goals>=PEN.SHOTS) s.pf=(s.pf||0)+1;
+  s.n=(s.n||0)+1; s.g=(s.g||0)+pc.goals; s.c=(s.c||0)+pc.corners; s.bg=(s.bg||0)+pc.bgoals; if(pc.goals>=PEN.SHOTS) s.pf=(s.pf||0)+1;
   if(s.wk!==wk){ s.wk=wk; s.wb=pts; } else if(!(s.wb>=0)||pts>s.wb) s.wb=pts;
   try{ save(); }catch(e){ console.error(e); }
 }
@@ -11698,7 +11700,7 @@ function penEnd(){
   penTone(880,0.12,'sine',0.15); setTimeout(()=>penTone(1320,0.25,'sine',0.15),130);
   const col=['#ef4444','#f59e0b','#22c55e','#3b82f6','#a855f7','#ec4899','#facc15']; if(pc.goals>=4){ for(let i=0;i<(pc.goals===5?150:80);i++) pc.conf.push({x:Math.random()*PEN.W,y:-10-Math.random()*70,vx:Math.random()*40-20,vy:70+Math.random()*100,c:col[i%col.length],rot:Math.random()*6,vr:Math.random()*10-5,sz:5+Math.random()*5,ph:Math.random()*6}); }
   const ic={goal:'⚽',save:'🧤',block:'🛡️',post:'🥅'};
-  const el=document.getElementById('pen_res'); if(el) el.innerHTML=`<div style="font-weight:800;font-size:16px;margin-bottom:4px;">${pc.goals}/${PEN.SHOTS} gol · ${pc.pts} puan</div><div style="font-size:13px;margin-bottom:4px;">${pc.shots.map(r=>ic[r]||'🙈').join(' ')}</div><div style="font-size:12.5px;color:var(--muted);">${escHtml(pb)}</div>`;
+  const el=document.getElementById('pen_res'); if(el) el.innerHTML=`<div style="font-weight:800;font-size:16px;margin-bottom:4px;">${pc.goals}/${PEN.SHOTS} gol · ${pc.pts} puan</div><div style="font-size:13px;margin-bottom:4px;">${pc.shots.map((r,i)=>(r==='goal'&&pc.bshots[i])?'💦':(ic[r]||'🙈')).join(' ')}</div><div style="font-size:12.5px;color:var(--muted);">${escHtml(pb)}</div>`;
   const b=document.getElementById('pen_btn'); if(b){ b.disabled=false; b.textContent='Tekrar oyna'; } const bd=document.getElementById('pen_board'); if(bd) bd.innerHTML=gmBoardHtml('pen');
 }
 function penKeeper(ctx,hx,hy,hand){
@@ -11740,12 +11742,14 @@ function penDraw(){
   ctx.strokeStyle='#ef4444'; ctx.lineWidth=2; ctx.setLineDash&&ctx.setLineDash([12,12]); ctx.beginPath(); ctx.moveTo(gx0,gy0); ctx.lineTo(gx1,gy0); ctx.stroke(); ctx.setLineDash&&ctx.setLineDash([]);
   if(live&&pc.def) penDefender(ctx,pc.def);
   ctx.fillStyle='#e8b98d'; ctx.beginPath(); ctx.arc(380,H+8,46,Math.PI,0); ctx.fill(); ctx.fillStyle='#ef4444'; ctx.beginPath(); ctx.arc(380,H-10,19,0,7); ctx.fill(); ctx.fillStyle='#fff'; ctx.fillRect(374,H-30,12,3);
-  if(st==='fly'&&cur){ let e=Math.min(1,(now-cur.flyAt)/550); if(cur.res==='block') e=Math.min(e,cur.blockT); penBall(ctx,PEN.BX+(cur.tx-PEN.BX)*e,PEN.BY+(cur.ty-PEN.BY)*e-52*Math.sin(Math.PI*e),11-5*e); }
+  if(st==='fly'&&cur){ let e=Math.min(1,(now-cur.flyAt)/550); if(cur.res==='block') e=Math.min(e,cur.blockT); const lift=cur.bounce?26*Math.abs(Math.sin(Math.PI*2*e)):52*Math.sin(Math.PI*e); const bx0=PEN.BX+(cur.tx-PEN.BX)*e, by0=PEN.BY+(cur.ty-PEN.BY)*e;
+    if(cur.bounce&&e>0.5&&e<0.9){ const k2=(e-0.5)/0.4, mx=PEN.BX+(cur.tx-PEN.BX)*0.5, my=PEN.BY+(cur.ty-PEN.BY)*0.5; ctx.strokeStyle='rgba(255,255,255,'+(0.9*(1-k2))+')'; ctx.lineWidth=2; ctx.beginPath(); ctx.arc(mx,my,4+k2*16,0,7); ctx.stroke(); ctx.beginPath(); ctx.arc(mx,my,2+k2*8,0,7); ctx.stroke(); }
+    penBall(ctx,bx0,by0-lift,11-5*e); }
   else if(st==='result'&&cur){ let bx=cur.tx, by=cur.ty; if(cur.res==='block'){ bx=cur.xl; by=PEN.DY+4; } else if(cur.res==='post') by=cur.ty+16; penBall(ctx,bx,by,6); }
   else if(st!=='done') penBall(ctx,PEN.BX,PEN.BY,11);
   if(st==='aim'&&pc.hover){ ctx.strokeStyle='#ef4444'; ctx.lineWidth=2; ctx.beginPath(); ctx.arc(pc.hover.x,pc.hover.y,9,0,7); ctx.moveTo(pc.hover.x-14,pc.hover.y); ctx.lineTo(pc.hover.x+14,pc.hover.y); ctx.moveTo(pc.hover.x,pc.hover.y-14); ctx.lineTo(pc.hover.x,pc.hover.y+14); ctx.stroke(); }
   let bt='Penaltı atışı: 5 atış ⚽', bc='#e2e8f0';
-  if(st==='aim'){ bt='Atış '+(pc.k+1)+'/'+PEN.SHOTS+' — gölgenin dışına at!'; bc='#fde047'; } else if(st==='fly'){ bt='Şut… 🔥'; bc='#38bdf8'; }
+  if(st==='aim'){ bt='Atış '+(pc.k+1)+'/'+PEN.SHOTS+' — gölge dışına at!'; bc='#fde047'; } else if(st==='fly'){ bt='Şut… 🔥'; bc='#38bdf8'; }
   else if(st==='result'){ bt=pc.msg; bc=pc.last==='goal'?'#4ade80':(pc.last==='save'||pc.last==='block')?'#f87171':'#fbbf24'; } else if(st==='done'){ bt=pc.goals>=4?'🏆 Müthiş! '+pc.pts+' puan':'Bitti! '+pc.pts+' puan'; bc='#facc15'; }
   ctx.fillStyle='#020617'; ctx.fillRect(W/2-190,6,380,32); ctx.strokeStyle='#38bdf8'; ctx.lineWidth=2; ctx.strokeRect(W/2-190,6,380,32); ctx.fillStyle=bc; ctx.font='bold 18px system-ui,sans-serif'; ctx.textAlign='center'; ctx.fillText(bt,W/2,28);
   ctx.fillStyle='#020617'; ctx.fillRect(W/2+198,6,86,32); ctx.strokeRect(W/2+198,6,86,32); ctx.fillStyle='#4ade80'; ctx.font='bold 16px monospace'; ctx.fillText(pc.pts+' puan',W/2+241,28);
