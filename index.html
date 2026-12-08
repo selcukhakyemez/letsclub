@@ -629,7 +629,7 @@ function render(){
   const fns={dashboard:renderDashboard,athletes:renderAthletes,parents:renderParents,groups:renderGroups,
     schedule:renderSchedule,trainplan:renderTrainPlan,weekly:renderWeekly,makeups:renderMakeups,times:renderTimes,levels:renderLevels,attendance:renderAttendance,development:renderDevelopment,competitions:renderCompetitions,
     crm:renderCRM,coaches:renderCoaches,payments:renderPayments,announcements:renderAnnouncements,tickets:renderTickets,
-    absences:(c=>renderAbsences(c)),reports:renderReports,settings:renderSettings,ai:renderAI,approvals:renderApprovals,insights:renderInsights,rentals:renderRentals,extpk:(c=>renderExtPk(c)),plsum:(c=>renderPlSummary(c)),expiring:(c=>renderExpiring(c)),agecats:(c=>renderAgeCats(c)),branchrep:(c=>renderBranchRep(c)),home:(c=>renderHome(c)),race:(c=>renderRace(c)),pen:(c=>renderPen(c)),plnopkg:(c=>renderPlNoPkg(c)),plfin:(c=>renderPlFin(c)),yearly:(c=>renderYearly(c)),myyear:(c=>renderMyYear(c)),guide:(c=>renderGuide(c)),effscore:(c=>renderEffScore(c)),plcancels:(c=>renderPlCancels(c)),daychanges:(c=>renderDayChanges(c)),summary:(c=>renderDashboard(c)),hub_sporcular:(c=>renderHub(c,'sporcular')),hub_dersler:(c=>renderHub(c,'dersler')),hub_gelisim:(c=>renderHub(c,'gelisim')),hub_antrenorler:(c=>renderHub(c,'antrenorler')),hub_finans:(c=>renderHub(c,'finans')),hub_iletisim:(c=>renderHub(c,'iletisim')),hub_onaylar:(c=>renderHub(c,'onaylar')),hub_sistem:(c=>renderHub(c,'sistem')),hub_eglence:(c=>renderHub(c,'eglence')),asstmode:(c=>renderAsstMode(c)),finance:renderFinance,poolreport:renderPoolReport,dailylessons:renderDailyLessons,monthlylessons:renderMonthlyLessons,ratings:renderRatings,myratings:renderMyRatings,rate:renderRate,messages:renderMessages,surveys:renderSurveys,leaves:renderLeaves,discounts:renderDiscounts,devreport:renderDevReport,audit:renderAudit,payroll:renderPayroll,atthist:renderAttHistory,newitems:renderNewItems,privlesson:renderPrivLessons};
+    absences:(c=>renderAbsences(c)),reports:renderReports,settings:renderSettings,ai:renderAI,approvals:renderApprovals,insights:renderInsights,rentals:renderRentals,extpk:(c=>renderExtPk(c)),plsum:(c=>renderPlSummary(c)),expiring:(c=>renderExpiring(c)),agecats:(c=>renderAgeCats(c)),branchrep:(c=>renderBranchRep(c)),home:(c=>renderHome(c)),race:(c=>renderRace(c)),pen:(c=>renderPen(c)),asstreqs:(c=>renderAsstReqs(c)),plnopkg:(c=>renderPlNoPkg(c)),plfin:(c=>renderPlFin(c)),yearly:(c=>renderYearly(c)),myyear:(c=>renderMyYear(c)),guide:(c=>renderGuide(c)),effscore:(c=>renderEffScore(c)),plcancels:(c=>renderPlCancels(c)),daychanges:(c=>renderDayChanges(c)),summary:(c=>renderDashboard(c)),hub_sporcular:(c=>renderHub(c,'sporcular')),hub_dersler:(c=>renderHub(c,'dersler')),hub_gelisim:(c=>renderHub(c,'gelisim')),hub_antrenorler:(c=>renderHub(c,'antrenorler')),hub_finans:(c=>renderHub(c,'finans')),hub_iletisim:(c=>renderHub(c,'iletisim')),hub_onaylar:(c=>renderHub(c,'onaylar')),hub_sistem:(c=>renderHub(c,'sistem')),hub_eglence:(c=>renderHub(c,'eglence')),asstmode:(c=>renderAsstMode(c)),finance:renderFinance,poolreport:renderPoolReport,dailylessons:renderDailyLessons,monthlylessons:renderMonthlyLessons,ratings:renderRatings,myratings:renderMyRatings,rate:renderRate,messages:renderMessages,surveys:renderSurveys,leaves:renderLeaves,discounts:renderDiscounts,devreport:renderDevReport,audit:renderAudit,payroll:renderPayroll,atthist:renderAttHistory,newitems:renderNewItems,privlesson:renderPrivLessons};
   c.innerHTML='';
   (fns[route]||renderDashboard)(c);
 }
@@ -7712,22 +7712,23 @@ function crdGfKind(){ const k=cV('cg_kind'); const d=document.getElementById('cg
 function crdGf(id){ const r=gfSave({athlete:id,kind:cV('cg_kind'),qty:cV('cg_qty'),pool:cV('cg_pool'),size:cV('cg_size'),reason:cV('cg_rs')}); crdMsg(id,r.ok,r.ok?'Hediye kaydedildi. '+r.note:r.errors.join(' ')); }
 function crdGfDel(id,gid){ if(!confirm('Hediye kaldırılsın mı?')) return; const r=gfRemove(id,gid); crdMsg(id,r.ok,r.ok?'Hediye kaldırıldı.':r.errors.join(' ')); }
 function crdTr(id){ const r=trSave({from:id,pkg:cV('ct_pkg'),hours:cV('ct_h'),to:cV('ct_to'),note:cV('ct_n')}); crdMsg(id,r.ok,r.ok?'Ders hakkı devredildi.':r.errors.join(' ')); }
-function crdGfRows(a,row){ if(!asstTrueAdmin()) return ''; return (a.gifts||[]).slice().sort((x,y)=>String(y.at).localeCompare(String(x.at))).map(g=>row('🎁 Hediye: '+escHtml(gfLabel(g))+' · '+escHtml(fmtDate(g.at))+(g.reason?' · '+escHtml(g.reason):''),`<button class="btn sm danger" onclick="crdGfDel('${a.id}','${g.id}')">Kaldır</button>`)).join(''); }
-function crdGfForm(a){ if(!asstTrueAdmin()) return ''; const gpool=((DB.groups.find(x=>x.id===a.group)||{}).pool)||''; return `<details style="margin-top:8px;"><summary style="cursor:pointer;font-weight:700;">🎁 Hediye ders / ay ekle</summary><div style="font-size:12.5px;color:var(--muted);margin:6px 0;">Ücret alınmaz. Hediye ay: dönemlik üyelikte bitiş tarihi uzar, aylık ödemede sonraki aidattan düşer. Hediye özel ders saati sporcunun paketine fiyatsız eklenir.</div>
+function crdGfRows(a,row){ if(!crdCan()) return ''; return (a.gifts||[]).slice().sort((x,y)=>String(y.at).localeCompare(String(x.at))).map(g=>row('🎁 Hediye: '+escHtml(gfLabel(g))+' · '+escHtml(fmtDate(g.at))+(g.reason?' · '+escHtml(g.reason):''),`<button class="btn sm danger" onclick="crdGfDel('${a.id}','${g.id}')">Kaldır</button>`)).join(''); }
+function crdGfForm(a){ if(!crdCan()) return ''; const gpool=((DB.groups.find(x=>x.id===a.group)||{}).pool)||''; return `<details style="margin-top:8px;"><summary style="cursor:pointer;font-weight:700;">🎁 Hediye ders / ay ekle</summary><div style="font-size:12.5px;color:var(--muted);margin:6px 0;">Ücret alınmaz. Hediye ay: dönemlik üyelikte bitiş tarihi uzar, aylık ödemede sonraki aidattan düşer. Hediye özel ders saati sporcunun paketine fiyatsız eklenir.</div>
       <div class="field"><label for="cg_kind">Ne hediye edilecek?</label><select id="cg_kind" onchange="crdGfKind()">${cOpt(GF_KINDS.filter(k=>k[0]==='p_ders'||a.group),a.group?'g_ders':'p_ders')}</select></div>
       <div class="field"><label for="cg_qty">Miktar (<span id="cg_unit">${a.group?'ders':'saat'}</span>)</label><input id="cg_qty" inputmode="numeric" maxlength="3" value="1"></div>
       <div id="cg_priv" style="display:${a.group?'none':''};"><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;"><div class="field"><label for="cg_pool">Havuz</label><select id="cg_pool">${DB.pools.map(p=>`<option${p.name===gpool?' selected':''}>${escHtml(p.name)}</option>`).join('')}</select></div><div class="field"><label for="cg_size">Ders türü</label><select id="cg_size">${cOpt([['1','Bireysel'],['2','İkili'],['3','Üçlü']],'1')}</select></div></div></div>
       <div class="field"><label for="cg_rs">Açıklama</label><input id="cg_rs" maxlength="60" placeholder="Ör. sezon kampanyası, tavsiye hediyesi"></div>
       <button class="btn primary" onclick="crdGf('${a.id}')">Hediyeyi kaydet</button></details>`; }
 function crdSection(a){
-  cEnsure(); const today=todayStr(); const adm=role==='admin'; let h='';
+  cEnsure(); const today=todayStr(); const adm=role==='admin'&&(!window.__asst||asstHas('cardReq')); let h='';
   const trs=(DB.transfers||[]).filter(t=>t.from===a.id||t.to===a.id).sort((x,y)=>String(y.date).localeCompare(String(x.date)));
   if(adm){
     const fzs=DB.freezes.filter(f=>f.athlete===a.id&&f.to>=today); const dcs=DB.discounts.filter(d=>d.athlete===a.id&&d.type!=='credit'&&d.id!=='ds_sibling'&&(!d.to||d.to>=today)); const crs=DB.discounts.filter(d=>d.athlete===a.id&&d.type==='credit'&&!d.used);
     const pks=athletePackages(a.id).filter(p=>pkgRemaining(p)>0);
     const others=DB.athletes.filter(x=>x.status==='active'&&x.id!==a.id).sort((x,y)=>x.name.localeCompare(y.name,'tr'));
-    const row=(t,del)=>`<div style="display:flex;justify-content:space-between;gap:8px;font-size:13px;padding:4px 0;"><span>${t}</span>${del}</div>`;
+    const row=(t,del)=>`<div style="display:flex;justify-content:space-between;gap:8px;font-size:13px;padding:4px 0;"><span>${t}</span>${window.__asst?'':del}</div>`;
     h+=`<div class="section-title">Dondurma · İndirim · Devir</div><div class="card">
+    ${crdPendRows(a)}
     ${fzs.map(f=>row('❄️ Dondurma: '+escHtml(fmtDate(f.from))+' – '+escHtml(fmtDate(f.to))+(f.credit?' · alacak '+money(f.credit):''),`<button class="btn sm danger" onclick="crdFzDel('${a.id}','${f.id}')">Kaldır</button>`)).join('')}
     ${dcs.map(d=>row('🏷️ İndirim: '+(d.kind==='percent'?'%'+d.value:money(d.value))+(d.reason?' · '+escHtml(d.reason):'')+(d.to?' · '+escHtml(fmtDate(d.to))+'’e kadar':''),`<button class="btn sm danger" onclick="crdDcDel('${a.id}','${d.id}')">Sil</button>`)).join('')}
     ${crs.length?row('💳 Kullanılmamış alacak: '+money(crs.reduce((s,d)=>s+Number(d.value),0)),''):''}
@@ -11769,6 +11770,108 @@ function penDraw(){
   if(pc.conf.length){ pc.conf.forEach(p=>{ p.x+=p.vx*dt; p.y+=p.vy*dt; p.vx+=Math.sin(T*3+p.ph)*dt*30; p.rot+=p.vr*dt; ctx.save(); ctx.translate(p.x,p.y); ctx.rotate(p.rot); ctx.fillStyle=p.c; ctx.fillRect(-p.sz/2,-p.sz/4,p.sz,p.sz/2); ctx.restore(); }); pc.conf=pc.conf.filter(p=>p.y<H+10); }
 }
 (function(){ const _h2=hubChips; hubChips=function(){ const L=_h2.apply(this,arguments)||[]; try{ const i=L.findIndex(x=>x[3]==='race'); if(i>=0){ const lead=gmLead('race'); if(lead) L[i][2]='🥇 '+lead; if(hubItem('pen')){ const lp=gmLead('pen'); L.splice(i+1,0,['⚽','Penaltı Atışı',lp?'🥇 '+lp:'Oyna','pen',0]); } } }catch(e){} return L; }; })();
+
+/* ============ YARDIMCI YÖNETİCİ İŞLEMLERİ YÖNETİCİ ONAYINA DÜŞER (blk68) ============ */
+ASST_PERMS.push(['cardReq','Sporcu kartı: hediye, dondurma, indirim ve ders devri talebi (yönetici onaylayınca uygulanır; sporcu kaydı yetkisiyle birlikte çalışır)']);
+ASST_ROUTES.cardReq=['asstreqs','athletes']; ASST_ROUTES.plFinance=(ASST_ROUTES.plFinance||[]).concat(['asstreqs']); ASST_COLLS.cardReq=['changeRequests'];
+TITLES.asstreqs='İşlem Taleplerim';
+{ const o=asstBuildNav; asstBuildNav=function(){ const b=o.apply(this,arguments); try{ if(asstHas('cardReq')||asstHas('plFinance')){
+    if(!b.list.some(x=>x.id==='asstreqs')) b.list.push({id:'asstreqs',label:'İşlem Taleplerim',ic:'📨'});
+    if(!b.grp.some(g=>g[1].indexOf('asstreqs')>-1)) b.grp.push(['Onay Bekleyen İşlemler',['asstreqs']]); } }catch(e){ console.error(e); } return b; }; }
+const ASST_ORIG={gift:gfSave,freeze:fzSave,discount:dcSave,transfer:trSave,pkg:pfAddPackage,pay:pfAddPay,collect:pfCollectDo,xpkg:xkAddPackage,xpay:xkAddPay};
+function asstMeId(){ return (DB.currentUser||{}).coachId||''; }
+function asstPayScope(p){ if(!p) return 'Ödeme bulunamadı.'; const a=(DB.athletes||[]).find(x=>x.id===p.athlete);
+  if(window.__asst){ if(!asstFin()||asstPools().indexOf(p.pool)<0||!a||a.kind!=='private') return 'Bu ödeme için yetkiniz yok.'; } else if(!asstTrueAdmin()) return 'Yetki yok.'; return ''; }
+function asstPayEdit(id,set){
+  const p=(DB.payments||[]).find(x=>x.id===id); const sc=asstPayScope(p); if(sc) return {ok:false,errors:[sc]}; set=set||{};
+  const a=pfNum(set.amount); if(!(a>0)) return {ok:false,errors:['Tutar sıfırdan büyük olmalı.']};
+  const d=String(set.paidDate||''); if(p.status==='paid'&&(!/^\d{4}-\d{2}-\d{2}$/.test(d)||d>todayStr())) return {ok:false,errors:['Tarih geçersiz veya ileri tarihli.']};
+  const note=String(set.note||'').trim(); if(note.length>100) return {ok:false,errors:['Not en çok 100 karakter olabilir.']};
+  p.amount=a; if(p.status==='paid') p.paidDate=d; if(PF_METHODS.indexOf(set.method)>-1) p.method=set.method; p.note=note; pfBal(); save(); return {ok:true,errors:[]};
+}
+function asstPayDel(id){
+  const p=(DB.payments||[]).find(x=>x.id===id); const sc=asstPayScope(p); if(sc) return {ok:false,errors:[sc]};
+  DB.payments=DB.payments.filter(x=>x.id!==id); pfBal(); save(); return {ok:true,errors:[]};
+}
+ASST_ORIG.payEdit=asstPayEdit; ASST_ORIG.payDel=asstPayDel;
+function asstDry(fn){ const orig=DB, _s=save; let r; DB=JSON.parse(JSON.stringify(orig)); save=function(){}; try{ r=fn(); }catch(e){ r={ok:false,errors:['İşlem doğrulanamadı: '+(e&&e.message||e)]}; } finally{ DB=orig; save=_s; } return r||{ok:false,errors:['İşlem doğrulanamadı.']}; }
+function asstSubmit(op,args,athId,label){
+  if(!window.__asst||!ASST_ORIG[op]) return {ok:false,errors:['Yetki yok.']};
+  const need=['gift','freeze','discount','transfer'].indexOf(op)>-1?'cardReq':'plFinance'; if(!asstHas(need)) return {ok:false,errors:['Bu işlem için yetkiniz yok.']};
+  const dry=asstDry(()=>ASST_ORIG[op].apply(null,JSON.parse(JSON.stringify(args)))); if(!dry.ok) return {ok:false,errors:dry.errors||['Geçersiz işlem.']};
+  DB.changeRequests=DB.changeRequests||[]; const me=asstMeId(), key=op+JSON.stringify(args);
+  if(DB.changeRequests.some(r=>r.type==='asst_op'&&r.status==='Bekliyor'&&r.by&&r.by.id===me&&r.key===key)) return {ok:false,errors:['Aynı işlem zaten onay bekliyor.']};
+  DB.changeRequests.push({id:'cr'+Date.now()+Math.floor(Math.random()*1000),type:'asst_op',op,args,athlete:athId||'',label:String(label||op).slice(0,300),key,by:{role:'coach',id:me},status:'Bekliyor',createdAt:todayStr()});
+  save(); window.__asstPend=1; return {ok:true,errors:[],pending:true};
+}
+function asstApplyOp(r){
+  if(!asstTrueAdmin()) return {ok:false,errors:['Yalnızca yönetici uygulayabilir.']}; const fn=ASST_ORIG[r.op]; if(!fn||!Array.isArray(r.args)) return {ok:false,errors:['Geçersiz işlem.']};
+  let res; try{ res=fn.apply(null,JSON.parse(JSON.stringify(r.args))); }catch(e){ return {ok:false,errors:['Uygulanamadı: '+(e&&e.message||e)]}; }
+  return res&&res.ok?{ok:true,errors:[]}:{ok:false,errors:(res&&res.errors)||['Uygulanamadı.']};
+}
+{ const _rs=reqSummary; reqSummary=function(r){ if(!r||r.type!=='asst_op') return _rs(r); return `<b>🧾 ${escHtml(r.label||r.op)}</b><div style="font-size:12.5px;color:var(--muted);margin-top:4px;">Yardımcı yönetici işlemi · onaylayınca uygulanır</div>`; }; }
+{ const _dr=decideRequest; decideRequest=function(id,approve,reason){ const r=(DB.changeRequests||[]).find(x=>x.id===id); if(!r||r.type!=='asst_op') return _dr(id,approve,reason);
+    if(!asstTrueAdmin()) return {ok:false,errors:['Yalnızca yönetici karar verebilir.']}; if(r.status!=='Bekliyor') return {ok:false,errors:['Bu talep zaten sonuçlandı.']};
+    if(approve){ const res=asstApplyOp(r); if(!res.ok) return res; r.status='Onaylandı'; } else r.status='Reddedildi';
+    r.decidedAt=todayStr(); r.reason=String(reason||'').slice(0,200); save(); return {ok:true,errors:[]}; }; }
+/* mesaj: onaya gönderildi */
+{ const _pa=pfAfter; pfAfter=function(m){ if(window.__asstPend){ window.__asstPend=0; m='Onaya gönderildi. Yönetici onaylayınca uygulanır.'; } return _pa.call(this,m); };
+  const _tm=takeMsg; takeMsg=function(){ if(window.__asstPend&&mgmtMsg){ window.__asstPend=0; mgmtMsg='Onaya gönderildi. Yönetici onaylayınca uygulanır.'; } return _tm(); }; }
+/* finans işlemleri: yardımcı yönetici modunda onaya gönderilir */
+{ const o=pfAddPackage; pfAddPackage=function(aid,pool,hours,size,price,prepaid,method,pdate){ if(!window.__asst) return o.apply(this,arguments);
+    return asstSubmit('pkg',[aid,pool,hours,size,price,prepaid,method,pdate],aid,'Özel ders paketi'+(prepaid?' + ön ödeme':'')+': '+athleteName(aid)+' · '+pool+' · '+hours+' saat · '+money(pfNum(price))+(prepaid?' (alınan '+money(pfNum(prepaid))+(pdate?', '+fmtDate(pdate):'')+')':'')); }; }
+{ const o=pfAddPay; pfAddPay=function(aid,pkid,amount,date,method,note){ if(!window.__asst) return o.apply(this,arguments);
+    return asstSubmit('pay',[aid,pkid,amount,date,method,note],aid,'Ödeme alındısı: '+athleteName(aid)+' · '+money(pfNum(amount))+' · '+(method||'')+' · '+fmtDate(date||todayStr())); }; }
+{ const o=pfCollectDo; pfCollectDo=function(pid,date,method){ if(!window.__asst) return o.apply(this,arguments); const p=(DB.payments||[]).find(x=>x.id===pid);
+    return asstSubmit('collect',[pid,date,method],p?p.athlete:'','Bekleyen ödemenin tahsili: '+(p?athleteName(p.athlete)+' · '+money(p.amount):'')+' · '+fmtDate(date||todayStr())+' · '+(method||'')); }; }
+{ const o=xkAddPackage; xkAddPackage=function(c){ if(!window.__asst) return o.apply(this,arguments);
+    return asstSubmit('xpkg',[c],'','Dış antrenör paketi: '+String(c.name||'')+' · '+String(c.pool||'')+' · '+c.lessons+' ders · '+money(Number(String(c.price).replace(',','.'))||0)); }; }
+{ const o=xkAddPay; xkAddPay=function(id,amount,date,method,note){ if(!window.__asst) return o.apply(this,arguments); const pk=(DB.extPackages||[]).find(x=>x.id===id);
+    return asstSubmit('xpay',[id,amount,date,method,note],'','Dış antrenör ödemesi: '+(pk?pk.name:'')+' · '+money(Number(String(amount).replace(',','.'))||0)+' · '+fmtDate(date||todayStr())); }; }
+/* ödeme düzeltme / silme talebi (yardımcı yönetici) */
+function pfHist(aid){
+  if(!pfOk()) return; const a=DB.athletes.find(x=>x.id===aid); if(!a) return; const l=pfPays(aid); const tot=r2(l.filter(p=>p.status==='paid').reduce((s,p)=>s+(Number(p.amount)||0),0));
+  const pend=(DB.changeRequests||[]).filter(r=>r.type==='asst_op'&&r.status==='Bekliyor'&&r.athlete===aid);
+  openDrawerHtml(`<div class="drawer-head"><div><div style="font-weight:800;font-size:16px;">Önceki ödemeler · ${escHtml(a.name)}</div><div style="font-size:12.5px;color:var(--muted);">Toplam ödenen ${money(tot)}</div></div><button class="close-x" onclick="closeDrawer()">✕</button></div>
+  <div class="drawer-body" style="padding-top:14px;">${pend.map(r=>`<div class="note-banner" style="margin-bottom:6px;">⏳ Onay bekliyor: ${escHtml(r.label)}</div>`).join('')}${l.map(p=>`<div style="display:flex;justify-content:space-between;gap:8px;font-size:13px;padding:6px 0;border-bottom:1px solid var(--line);align-items:center;"><span>${escHtml(fmtDate(p.paidDate||p.due))} · ${escHtml(p.type||'')}${p.method&&p.method!=='-'?' · '+escHtml(p.method):''}${p.status==='paid'?'':' <span class="badge amber">'+(p.status==='overdue'?'Gecikmiş':'Bekliyor')+'</span>'}${p.note?' · '+escHtml(p.note):''}</span><span style="white-space:nowrap;"><b>${money(p.amount)}</b>${window.__asst?` <button class="btn sm" onclick="pfEditReqOpen('${p.id}')">Düzeltme iste</button>`:''}</span></div>`).join('')||'<div style="font-size:12.5px;color:var(--muted);">Kayıtlı ödeme yok.</div>'}</div>`);
+}
+function pfEditReqOpen(pid){
+  const p=(DB.payments||[]).find(x=>x.id===pid); if(!p||!window.__asst||!asstFin()) return; window.pfEditPid=pid;
+  openDrawerHtml(`<div class="drawer-head"><div><div style="font-weight:800;font-size:16px;">Ödeme düzeltme / silme talebi</div><div style="font-size:12.5px;color:var(--muted);">${escHtml(athleteName(p.athlete))} · ${escHtml(p.type||'')}. Yönetici onaylayınca uygulanır.</div></div><button class="close-x" onclick="closeDrawer()">✕</button></div>
+  <div class="drawer-body" style="padding-top:14px;"><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;"><div class="field"><label for="pe_a">Tutar (₺)</label><input id="pe_a" inputmode="decimal" value="${escHtml(String(p.amount))}"></div>
+  <div class="field"><label for="pe_d">Ödeme tarihi</label><input id="pe_d" type="date" max="${todayStr()}" value="${escHtml(p.paidDate||p.due||todayStr())}"${p.status==='paid'?'':' disabled'}></div>
+  <div class="field"><label for="pe_m">Ödeme şekli</label><select id="pe_m">${PF_METHODS.map(m=>`<option${m===p.method?' selected':''}>${m}</option>`).join('')}</select></div><div class="field"><label for="pe_n">Not</label><input id="pe_n" maxlength="100" value="${escHtml(p.note||'')}"></div></div>
+  <div id="pe_r" role="alert" style="color:var(--red);font-size:12.5px;min-height:16px;"></div><div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn primary" onclick="pfEditReqSave()">Düzeltmeyi onaya gönder</button><button class="btn danger" onclick="pfDelReqSave()">Silinmesini iste</button></div></div>`);
+}
+function pfEditReqSave(){ const p=(DB.payments||[]).find(x=>x.id===window.pfEditPid); if(!p) return; const v=id=>document.getElementById(id).value;
+  const r=asstSubmit('payEdit',[p.id,{amount:v('pe_a'),paidDate:p.status==='paid'?v('pe_d'):'',method:v('pe_m'),note:v('pe_n')}],p.athlete,'Ödeme düzeltme: '+athleteName(p.athlete)+' · '+money(p.amount)+' → '+money(pfNum(v('pe_a')))+(p.status==='paid'?' · '+fmtDate(v('pe_d')):'')+' · '+v('pe_m'));
+  if(!r.ok){ document.getElementById('pe_r').textContent=r.errors.join(' '); return; } window.pfCur=p.athlete; pfAfter('Onaya gönderildi.'); }
+function pfDelReqSave(){ const p=(DB.payments||[]).find(x=>x.id===window.pfEditPid); if(!p) return; if(!confirm('Bu ödemenin silinmesi için yöneticiye talep gönderilsin mi?')) return;
+  const r=asstSubmit('payDel',[p.id],p.athlete,'Ödeme silme: '+athleteName(p.athlete)+' · '+money(p.amount)+' · '+fmtDate(p.paidDate||p.due)+' · '+(p.type||''));
+  if(!r.ok){ document.getElementById('pe_r').textContent=r.errors.join(' '); return; } window.pfCur=p.athlete; pfAfter('Onaya gönderildi.'); }
+/* sporcu kartı: hediye / dondurma / indirim / devir talepleri */
+function crdCan(){ return role==='admin'&&(!window.__asst||asstHas('cardReq')); }
+function crdPendRows(a){ const L=(DB.changeRequests||[]).filter(r=>r.type==='asst_op'&&r.status==='Bekliyor'&&r.athlete===a.id);
+  return (window.__asst?'<div class="note-banner" style="margin-bottom:8px;">Bu işlemler yönetici onayından sonra uygulanır.</div>':'')+L.map(r=>`<div style="font-size:13px;padding:4px 0;">⏳ <b>Onay bekliyor:</b> ${escHtml(r.label)}${window.__asst?'':` <button class="btn sm" onclick="hubGo('approvals')">Onaylar</button>`}</div>`).join(''); }
+function crdAsstDone(id,r){ crdMsg(id,r.ok,r.ok?'Onaya gönderildi. Yönetici onaylayınca uygulanır.':r.errors.join(' ')); }
+{ const o=crdFz; crdFz=function(id){ if(!window.__asst) return o(id); const f={athlete:id,from:cV('cf_from'),to:cV('cf_to'),reason:cV('cf_rs'),credit:cV('cf_cr')};
+    crdAsstDone(id,asstSubmit('freeze',[f],id,'Üyelik dondurma: '+athleteName(id)+' · '+fmtDate(f.from)+' – '+fmtDate(f.to)+(f.credit?' · alacak '+f.credit+' ₺':'')+(f.reason?' · '+f.reason:''))); }; }
+{ const o=crdDc; crdDc=function(id){ if(!window.__asst) return o(id); const f={athlete:id,kind:cV('cd_kind'),value:cV('cd_val'),from:cV('cd_from'),to:cV('cd_to'),reason:cV('cd_rs')};
+    crdAsstDone(id,asstSubmit('discount',[f],id,'İndirim: '+athleteName(id)+' · '+(f.kind==='percent'?'%'+f.value:f.value+' ₺')+(f.to?' · '+fmtDate(f.to)+'’e kadar':'')+(f.reason?' · '+f.reason:''))); }; }
+{ const o=crdTr; crdTr=function(id){ if(!window.__asst) return o(id); const f={from:id,pkg:cV('ct_pkg'),hours:cV('ct_h'),to:cV('ct_to'),note:cV('ct_n')};
+    crdAsstDone(id,asstSubmit('transfer',[f],id,'Ders hakkı devri: '+athleteName(id)+' → '+athleteName(f.to)+' · '+f.hours+' saat'+(f.note?' · '+f.note:''))); }; }
+{ const o=crdGf; crdGf=function(id){ if(!window.__asst) return o(id); const f={athlete:id,kind:cV('cg_kind'),qty:cV('cg_qty'),pool:cV('cg_pool'),size:cV('cg_size'),reason:cV('cg_rs')};
+    const k=(GF_KINDS.find(x=>x[0]===f.kind)||[0,f.kind])[1]; crdAsstDone(id,asstSubmit('gift',[f],id,'Hediye: '+athleteName(id)+' · '+k+' · '+f.qty+(f.kind==='p_ders'&&f.pool?' · '+f.pool:'')+(f.reason?' · '+f.reason:''))); }; }
+/* yardımcı yönetici: İşlem Taleplerim */
+function renderAsstReqs(c){
+  const me=asstMeId(); const L=(DB.changeRequests||[]).filter(r=>r.type==='asst_op'&&r.by&&r.by.id===me).slice().sort((x,y)=>String(y.createdAt).localeCompare(String(x.createdAt))||String(y.id).localeCompare(String(x.id)));
+  const pend=L.filter(r=>r.status==='Bekliyor'), done=L.filter(r=>r.status!=='Bekliyor');
+  const card=r=>`<div class="card" style="margin-bottom:10px;"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;"><div><b>${escHtml(r.label||r.op)}</b></div><span class="badge ${r.status==='Onaylandı'?'green':r.status==='Reddedildi'?'red':'amber'}">${escHtml(r.status)}</span></div>
+    <div style="font-size:12px;color:var(--muted);margin-top:6px;">${escHtml(fmtDate(r.createdAt))}${r.decidedAt?' · Karar: '+escHtml(fmtDate(r.decidedAt)):''}${r.reason?' · Not: '+escHtml(r.reason):''}</div></div>`;
+  c.innerHTML=`${takeMsg()}<div class="note-banner" style="margin-bottom:12px;">Yaptığınız hediye, dondurma, indirim, devir, ödeme ve düzeltme işlemleri yönetici onayına düşer. Yönetici onaylayınca uygulanır.</div>
+  <div class="section-title" style="margin-top:0;">Onay bekleyenler (${pend.length})</div>${pend.map(card).join('')||'<div class="empty">Bekleyen işlem yok</div>'}
+  <div class="section-title">Sonuçlananlar</div>${done.map(card).join('')||'<div class="empty">Henüz sonuçlanan işlem yok</div>'}`;
+}
 
 /* ============ INIT ============ */
 boot();
