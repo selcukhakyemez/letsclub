@@ -2030,6 +2030,7 @@ function validateLeave(l){
   const e=[];
   if(!l||LEAVE_CATS.indexOf(l.category)<0) e.push('Ayrılış sebebini seçin.');
   else if(String(l.note||'').length>200) e.push('Sebep notu en çok 200 karakter olabilir.');
+  if(l&&l.date!==undefined&&l.date!==''&&l.date!==null){ if(!okDateStr(l.date)) e.push('Ayrılış tarihi geçersiz.'); else if(l.date>todayStr()) e.push('Ayrılış tarihi gelecekte olamaz.'); }
   return e;
 }
 function validateAthlete(c,editId){
@@ -2066,7 +2067,7 @@ function validateParentExtra(x,allowExisting){
   return e;
 }
 function cleanTrial(t){t=t||{}; return {source:t.source,sourceNote:String(t.sourceNote||'').trim(),trialDate:t.trialDate||'',interest:t.interest||''};}
-function cleanLeave(l,by){return {category:l.category,note:String(l.note||'').trim(),date:todayStr(),by:by||{role:'admin',id:''}};}
+function cleanLeave(l,by){by=by||{role:'admin',id:''}; return {category:l.category,note:String(l.note||'').trim(),date:(by.role==='admin'&&l.date&&okDateStr(l.date)&&l.date<=todayStr())?l.date:todayStr(),by};}
 function applyAthleteAdd(c,extra){
   extra=normExtra(extra); const isTrial=c.group==='trial', isPriv=c.group==='private';
   let e=validateAthlete(c,null).concat(validateParentExtra(extra,true));
@@ -11872,6 +11873,49 @@ function renderAsstReqs(c){
   <div class="section-title" style="margin-top:0;">Onay bekleyenler (${pend.length})</div>${pend.map(card).join('')||'<div class="empty">Bekleyen işlem yok</div>'}
   <div class="section-title">Sonuçlananlar</div>${done.map(card).join('')||'<div class="empty">Henüz sonuçlanan işlem yok</div>'}`;
 }
+
+/* ============ KARTTAN PASİFE ALMA (tarihli, geçmiş tarih serbest) ============ */
+function pasifMsg(id,ok,t){ const e=document.getElementById('ps_msg'); if(e){ e.style.color=ok?'var(--green)':'var(--red)'; e.textContent=t; } if(ok) setTimeout(()=>openAthlete(id),600); }
+function athDeactivate(id,l){
+  if(role!=='admin'||window.__asst) return {ok:false,errors:['Pasife alma yalnızca yönetici tarafından yapılır.']};
+  const a=DB.athletes.find(x=>x.id===id); if(!a) return {ok:false,errors:['Sporcu bulunamadı.']};
+  if(a.status==='passive') return {ok:false,errors:['Sporcu zaten pasif.']};
+  if(a.status==='trial') return {ok:false,errors:['Deneme sürecindeki sporcu bu ekrandan pasife alınmaz.']};
+  l=l||{}; if(!l.date) return {ok:false,errors:['Ayrılış tarihini girin.']};
+  const e=validateLeave(l); if(e.length) return {ok:false,errors:e};
+  if(a.joined&&okDateStr(a.joined)&&l.date<a.joined) return {ok:false,errors:['Ayrılış tarihi katılış tarihinden ('+fmtDate(a.joined)+') önce olamaz.']};
+  a.status='passive'; a.leave=cleanLeave(l,{role:'admin',id:''}); save(); return {ok:true,errors:[]};
+}
+function crdPasif(id){
+  const v=k=>document.getElementById(k).value;
+  const r=athDeactivate(id,{date:v('ps_date'),category:v('ps_cat'),note:v('ps_note')});
+  pasifMsg(id,r.ok,r.ok?'Sporcu pasife alındı.':r.errors.join(' '));
+}
+{ const _cs=crdSection; crdSection=function(a){
+    let h=_cs(a);
+    if(role==='admin'&&!window.__asst&&a.status==='active'){
+      const t=todayStr();
+      h+=`<div id="ps_wrap"><div class="section-title">Üyelik sonu</div><div class="card"><details><summary style="cursor:pointer;font-weight:700;">Devam etmiyor — pasife al</summary>
+      <div style="font-size:12.5px;color:var(--muted);margin:6px 0;">Ayrılış tarihi geçmişte olabilir. Sporcu pasif listesine geçer, kayıtları silinmez.</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;"><div class="field"><label for="ps_date">Ayrılış tarihi</label><input type="date" id="ps_date" max="${t}" value="${t}"></div>
+      <div class="field"><label for="ps_cat">Sebep</label><select id="ps_cat"><option value="">Seçin</option>${LEAVE_CATS.map(x=>`<option>${escHtml(x)}</option>`).join('')}</select></div></div>
+      <div class="field"><label for="ps_note">Ek not (isteğe bağlı)</label><input id="ps_note" maxlength="200"></div>
+      <button class="btn danger" onclick="if(confirm('Sporcu pasife alınsın mı?')) crdPasif('${a.id}')">Pasife al</button>
+      <div id="ps_msg" role="alert" style="font-size:12.5px;margin-top:8px;"></div></details></div></div>`;
+    }
+    return h; }; }
+/* pasif sporcuda ayrılış tarihi (yönetici) */
+{ const _lo=leaveOpen; leaveOpen=function(id){ _lo(id);
+    try{ const a=DB.athletes.find(x=>x.id===id); const cat=document.getElementById('lf_cat');
+      if(role==='admin'&&!window.__asst&&a&&cat&&!document.getElementById('lf_date')){
+        const d=(a.leave&&a.leave.date)||todayStr();
+        cat.closest('.field').insertAdjacentHTML('beforebegin',`<div class="field"><label for="lf_date">Ayrılış tarihi</label><input type="date" id="lf_date" max="${todayStr()}" value="${escHtml(d)}"></div>`); } }catch(e){} }; }
+{ const _ls=leaveSubmit; leaveSubmit=function(){
+    const dEl=document.getElementById('lf_date'); if(!dEl) return _ls();
+    const v=id=>document.getElementById(id).value;
+    const r=setLeaveReason(window.__leaveEdit,{category:v('lf_cat'),note:v('lf_note'),date:dEl.value});
+    if(!r.ok){const el=document.getElementById('lf_result'); el.style.display='block'; el.className='grp-result bad'; el.innerHTML='<ul class="ai-list">'+r.errors.map(x=>`<li>${escHtml(x)}</li>`).join('')+'</ul>'; return;}
+    mgmtMsg='Ayrılış bilgisi kaydedildi.'; closeDrawer(); if(route==='insights') renderInsights($('#content')); else if(route==='athletes') renderAthletes($('#content')); }; }
 
 /* ============ INIT ============ */
 boot();
