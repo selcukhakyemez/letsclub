@@ -11081,7 +11081,7 @@ const PF_METHODS=['Nakit','Havale / EFT','Kredi kartı','Diğer'];
 let pfQ='';
 function pfAth(){ return (DB.athletes||[]).filter(a=>a.kind==='private'&&a.status==='active').sort((x,y)=>String(x.name).localeCompare(String(y.name),'tr')); }
 function pfPk(aid){ const pl=pfPools(); return (DB.plPackages||[]).filter(p=>p.athlete===aid&&(!window.__asst||pl.indexOf(p.pool)>-1)); }
-function pfPays(aid){ const pl=pfPools(); return (DB.payments||[]).filter(p=>p.athlete===aid&&(!window.__asst||pl.indexOf(p.pool)>-1)).sort((a,b)=>String(b.paidDate||b.due).localeCompare(String(a.paidDate||a.due))); }
+function pfPays(aid){ const pl=pfPools(); return (DB.payments||[]).filter(p=>p.athlete===aid&&(!window.__asst||pl.indexOf(p.pool)>-1||asstHas('payReq'))).sort((a,b)=>String(b.paidDate||b.due).localeCompare(String(a.paidDate||a.due))); }
 function pfInfo(pk){ const used=(DB.privateLessons||[]).filter(l=>l.pkg===pk.id&&(l.status==='Onaylandı'||l.status==='Onay bekliyor')).length;
   const paid=r2((DB.payments||[]).filter(p=>p.pkg===pk.id&&p.status==='paid').reduce((s,p)=>s+(Number(p.amount)||0),0)); const price=Number(pk.price)||0;
   return {left:pk.hours-used,paid,price,debt:price>0?Math.max(0,r2(price-paid)):0}; }
@@ -11114,7 +11114,7 @@ function pfPkOpen(aid,pool0){
 function pfPkSave(){ const v=id=>document.getElementById(id).value; const r=pfAddPackage(window.pfCur,v('pf_p'),v('pf_h'),v('pf_s'),v('pf_f'),v('pf_a'),v('pf_m'),v('pf_pd')); if(!r.ok){ document.getElementById('pf_r').textContent=r.errors.join(' '); return; } pfAfter('Paket kaydedildi'+(r.linked?` ve ${r.linked} paketsiz ders pakete bağlandı`:'')+'.'); }
 function pfNum(x){ return r2(Number(String(x==null?'':x).replace(',','.'))); }
 function pfAddPackage(aid,pool,hours,size,price,prepaid,method,pdate){
-  if(!pfOk()) return {ok:false,errors:['Yetki yok.']}; const a=(DB.athletes||[]).find(x=>x.id===aid&&psPriv(x)&&(x.status==='active'||pnLessons().some(l=>l.athlete===aid))); if(!a) return {ok:false,errors:['Özel ders öğrencisi bulunamadı.']};
+  if(!pfOk()) return {ok:false,errors:['Yetki yok.']}; const a=(DB.athletes||[]).find(x=>x.id===aid&&(psPriv(x)||x.status==='active')&&(x.status==='active'||pnLessons().some(l=>l.athlete===aid))); if(!a) return {ok:false,errors:['Özel ders öğrencisi bulunamadı.']};
   if(pfPools().indexOf(pool)<0) return {ok:false,errors:['Bu havuz için yetkiniz yok.']};
   hours=Number(hours); size=Number(size)||1; price=pfNum(price); const pre=prepaid===''||prepaid==null?0:pfNum(prepaid);
   if(!(Number.isInteger(hours)&&hours>=1&&hours<=200)) return {ok:false,errors:['Ders sayısı 1 ile 200 arasında tam sayı olmalı.']};
@@ -11219,7 +11219,7 @@ function pfAutoPrice(){ if(window.__asst) return; const f=document.getElementByI
 { const _o=pfPkOpen; pfPkOpen=function(aid,pool0){ _o.apply(this,arguments); try{ const f=document.getElementById('pf_f'); if(!f) return; f.addEventListener('input',()=>{ f.dataset.m='1'; });
     ['pf_p','pf_h'].forEach(i=>{ const e=document.getElementById(i); if(e) e.addEventListener('input',pfAutoPrice); e&&e.addEventListener('change',pfAutoPrice); }); pfAutoPrice(); }catch(e){ console.error(e); } }; }
 function apcHtml(id){
-  const a=(DB.athletes||[]).find(x=>x.id===id); if(!a||!pfOk()) return ''; const priv=psPriv(a);
+  const a=(DB.athletes||[]).find(x=>x.id===id); if(!a||!pfOk()) return ''; const priv=psPriv(a)||asstFin();
   if(window.__asst&&!priv) return '';
   const pays=pfPays(id), open=pays.filter(p=>p.status!=='paid'), paid=pays.filter(p=>p.status==='paid');
   const sum=l=>r2(l.reduce((s,p)=>s+(Number(p.amount)||0),0));
@@ -12052,7 +12052,7 @@ apcLink=function(id){ pnLinkOpen(id); };
 /* ============ KART SEKMELERİ: Paket/Ödemeler → Ödeme · Ek gruplar → Grup & Yoklama · kayıtta ek grup · yardımcı yönetici talepleri ============ */
 ASST_PERMS.push(['extraGroup','Ek grup ekleme talebi (yönetici onaylar)'],['payReq','Sporcu kartı: ödeme girişi talebi (aidat ve diğer ödemeler; yönetici onaylar)']);
 ASST_ROUTES.extraGroup=['asstreqs','athletes','groups']; ASST_ROUTES.payReq=['asstreqs','athletes'];
-ASST_COLLS.extraGroup=['changeRequests','extraGroups','athletes','groups']; ASST_COLLS.payReq=['changeRequests','athletes'];
+ASST_COLLS.extraGroup=['changeRequests','extraGroups','athletes','groups']; ASST_COLLS.payReq=['changeRequests','athletes','payments'];
 ASST_ORIG.xgrp=asstWrapDo(egSave);
 { const OPP={deact:'cardReq',react:'cardReq',xgrp:'extraGroup',apay:'payReq'}; const _s2=asstSubmit; asstSubmit=function(op,args,athId,label){
     if(!OPP[op]) return _s2.apply(this,arguments);
@@ -12110,6 +12110,35 @@ function egRegFill(){ const g=DB.groups.find(x=>x.id===document.getElementById('
     const r=_sa(c,editId,extra);
     if(eg&&r&&r.ok&&r.id&&r.mode!=='request'){ try{ const s=egSave({athlete:r.id,group:eg.group,days:eg.days,from:eg.from,to:eg.to,note:''}); r.pkgMsg=((r.pkgMsg||'')+' '+(s.ok?(s.pending?'Ek grup yönetici onayına gönderildi.':'Ek grup eklendi.'):'Ek grup eklenemedi: '+s.errors.join(' '))).trim(); }catch(e){ r.pkgMsg=((r.pkgMsg||'')+' Ek grup eklenemedi.').trim(); } }
     return r; }; }
+
+/* ============ YARDIMCI YÖNETİCİ: pakete bağla onaya düşer · kartta yönetici gibi ödeme görünümü ============ */
+ASST_ORIG.plink=asstWrapDo(function(aid,pkid,pay){
+  const plan=pnLinkPlan(aid,pkid); if(!plan.n) return {ok:false,errors:['Bu pakete bağlanacak uygun ders yok.']};
+  if(pay&&pay.amount){ const a=pfNum(pay.amount); if(!(a>0)) return {ok:false,errors:['Ödeme tutarı geçersiz.']}; }
+  plan.ls.forEach(l=>{ l.pkg=pkid; l.unpackaged=false; });
+  if(pay&&pay.amount){ const r=ASST_ORIG.pay(aid,pkid,String(pfNum(pay.amount)),pay.date,pay.method,'Pakete bağlarken alındı'); if(!r.ok) return r; }
+  save(); return {ok:true,errors:[]};
+});
+{ const o=pnLinkSave; pnLinkSave=function(){ if(!window.__asst) return o.apply(this,arguments);
+    const aid=window.pnLinkAid, v=id=>document.getElementById(id), pkid=v('pl_k').value, err=t=>{ v('pl_r').textContent=t; };
+    const plan=pnLinkPlan(aid,pkid); if(!plan.n) return err('Bu pakete bağlanacak uygun ders yok.');
+    let pay=null; if(v('pl_pay').checked){ const a=pfNum(v('pl_a').value); if(!(a>0)) return err('Ödeme tutarını girin.'); pay={amount:String(a),date:v('pl_d').value,method:v('pl_m').value}; }
+    const pk=plan.pk;
+    const r=asstSubmit('plink',[aid,pkid,pay],aid,'Pakete bağlama: '+athleteName(aid)+' · '+pk.pool+' · '+plan.n+' ders'+(pay?' · ödeme '+money(pfNum(pay.amount))+' ('+pay.method+', '+fmtDate(pay.date)+')':''));
+    if(!r.ok) return err(r.errors.join(' '));
+    mgmtMsg='Onaya gönderildi. Yönetici onaylayınca uygulanır.'; closeDrawer();
+    if(route==='plnopkg') renderPlNoPkg($('#content')); else { window.pfCur=aid; window.pfCard=true; render(); setTimeout(()=>openAthlete(aid),0); } }; }
+/* sadece ödeme girişi izni olan yardımcı: ödemeleri yönetici gibi görür */
+{ const o=apcHtml; apcHtml=function(id){
+    if(window.__asst&&asstHas('payReq')&&!asstFin()){
+      const a=DB.athletes.find(x=>x.id===id); if(!a) return ''; const l=pfPays(id), open=l.filter(p=>p.status!=='paid'), paid=l.filter(p=>p.status==='paid'); const sum=x=>r2(x.reduce((s,p)=>s+(Number(p.amount)||0),0));
+      const pend=(DB.changeRequests||[]).filter(r=>r.type==='asst_op'&&r.op==='apay'&&r.status==='Bekliyor'&&r.athlete===id);
+      return `<div id="apc_box" class="card" style="margin-bottom:12px;"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center;"><b>Ödemeler</b><button class="btn sm primary" onclick="athPayNew('${id}')">+ Ödeme gir</button></div>
+      <div style="font-size:13px;margin-top:8px;">Ödenen <b style="color:var(--green);">${money(sum(paid))}</b> · Bekleyen / gecikmiş <b style="color:${open.length?'var(--red)':'inherit'};">${money(sum(open))}</b> (${open.length})</div>
+      <div style="font-size:12px;color:var(--muted);margin-top:4px;">Girdiğiniz ödemeler yönetici onayından sonra kayda geçer.</div>
+      ${pend.map(r=>`<div style="font-size:13px;margin-top:6px;">⏳ Onay bekliyor: ${escHtml(r.label)}</div>`).join('')}
+      ${l.slice(0,8).map(p=>`<div style="font-size:12.5px;margin-top:6px;border-top:1px solid var(--line);padding-top:6px;display:flex;justify-content:space-between;gap:8px;"><span>${escHtml(fmtDate(p.paidDate||p.due))} · ${escHtml(p.type||'Ödeme')}${p.status==='paid'?'':' <span class="badge '+(p.status==='overdue'?'red':'amber')+'">'+(p.status==='overdue'?'Gecikmiş':'Bekliyor')+'</span>'}</span><b>${money(p.amount)}</b></div>`).join('')}</div>`; }
+    return o(id); }; }
 
 /* ============ INIT ============ */
 boot();
