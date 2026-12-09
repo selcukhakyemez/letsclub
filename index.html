@@ -12052,7 +12052,7 @@ apcLink=function(id){ pnLinkOpen(id); };
 /* ============ KART SEKMELERİ: Paket/Ödemeler → Ödeme · Ek gruplar → Grup & Yoklama · kayıtta ek grup · yardımcı yönetici talepleri ============ */
 ASST_PERMS.push(['extraGroup','Ek grup ekleme talebi (yönetici onaylar)'],['payReq','Sporcu kartı: ödeme girişi talebi (aidat ve diğer ödemeler; yönetici onaylar)']);
 ASST_ROUTES.extraGroup=['asstreqs','athletes','groups']; ASST_ROUTES.payReq=['asstreqs','athletes'];
-ASST_COLLS.extraGroup=['changeRequests','extraGroups','athletes','groups']; ASST_COLLS.payReq=['changeRequests','athletes','payments'];
+ASST_COLLS.extraGroup=['changeRequests']; ASST_COLLS.payReq=['changeRequests'];
 ASST_ORIG.xgrp=asstWrapDo(egSave);
 { const OPP={deact:'cardReq',react:'cardReq',xgrp:'extraGroup',apay:'payReq'}; const _s2=asstSubmit; asstSubmit=function(op,args,athId,label){
     if(!OPP[op]) return _s2.apply(this,arguments);
