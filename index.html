@@ -11917,6 +11917,75 @@ function crdPasif(id){
     if(!r.ok){const el=document.getElementById('lf_result'); el.style.display='block'; el.className='grp-result bad'; el.innerHTML='<ul class="ai-list">'+r.errors.map(x=>`<li>${escHtml(x)}</li>`).join('')+'</ul>'; return;}
     mgmtMsg='Ayrılış bilgisi kaydedildi.'; closeDrawer(); if(route==='insights') renderInsights($('#content')); else if(route==='athletes') renderAthletes($('#content')); }; }
 
+/* ============ PASİF: yoklamadan çıkar · ödeme alma · aktife alma (eski grup + ödeme sorusu) ============ */
+function psGrpReal(g){ return !!g&&g!=='trial'&&g!=='private'&&!!DB.groups.find(x=>x.id===g); }
+function psClose(a){
+  if(!a) return 0; const L=a.leave; if(L&&!L.group&&psGrpReal(a.group)) L.group=a.group;
+  const ld=(L&&L.date)||todayStr(); const before=DB.payments.length;
+  DB.payments=DB.payments.filter(p=>!(p.athlete===a.id&&p.status==='pending'&&String(p.due||'')>ld&&/^(Aidat|Yenileme)/.test(p.type||'Aidat')));
+  const n=before-DB.payments.length; recalcBalances(); return n;
+}
+{ const _ad=athDeactivate; athDeactivate=function(id,l){ const r=_ad(id,l); if(r.ok){ const a=DB.athletes.find(x=>x.id===id); r.removed=psClose(a); save(); } return r; }; }
+{ const _ae=applyAthleteEdit; applyAthleteEdit=function(id,changes,by){
+    const a=DB.athletes.find(x=>x.id===id); const wasAct=!!a&&a.status==='active';
+    if(a&&a.status==='passive'&&changes&&changes.status==='active'&&role==='admin'){
+      const g=('group' in changes&&changes.group)?changes.group:(a.leave&&a.leave.group)||a.group;
+      const r0=athReactivate(id,{group:psGrpReal(g)?g:'',pay:'ask'}); if(!r0.ok) return r0; }
+    const r=_ae(id,changes,by);
+    if(r.ok&&wasAct&&a.status==='passive'){ psClose(a); save(); }
+    return r; }; }
+{ const _sp=savePayment; savePayment=function(c,editId){
+    if(!editId&&c&&c.athlete){ const a=DB.athletes.find(x=>x.id===c.athlete);
+      if(a&&a.status==='passive'&&!(a.leave&&c.due&&String(c.due)<=a.leave.date)) return {ok:false,errors:['Pasif sporcu için yeni ödeme alınamaz. Önce sporcuyu aktife alın.']}; }
+    return _sp(c,editId); }; }
+{ const _cr=cRoster; cRoster=function(gid,ds){ const saved=(DB.attendanceLog||{})[gid+'|'+ds]||{};
+    return _cr(gid,ds).filter(a=>a.status!=='passive'||saved[a.id]!==undefined||(a.leave&&a.leave.date&&ds<a.leave.date)); }; }
+function athReactivate(id,o){
+  if(role!=='admin'||window.__asst) return {ok:false,errors:['Aktife alma yalnızca yönetici tarafından yapılır.']};
+  const a=DB.athletes.find(x=>x.id===id); if(!a) return {ok:false,errors:['Sporcu bulunamadı.']};
+  if(a.status!=='passive') return {ok:false,errors:['Sporcu pasif değil.']};
+  o=o||{}; const t=todayStr(), date=o.date||t, L=a.leave, ld=(L&&L.date)||'';
+  if(!okDateStr(date)||date>t) return {ok:false,errors:['Başlangıç tarihi geçersiz veya gelecekte.']};
+  if(ld&&date<ld) return {ok:false,errors:['Başlangıç tarihi ayrılış tarihinden ('+fmtDate(ld)+') önce olamaz.']};
+  const gid=o.group!==undefined?o.group:((L&&L.group)||a.group); let ng=null;
+  if(gid){ ng=DB.groups.find(x=>x.id===gid); if(!ng) return {ok:false,errors:['Grubu seçin.']};
+    const n=DB.athletes.filter(x=>x.group===ng.id&&x.status==='active'&&x.id!==a.id).length;
+    if(n>=ng.capacity) return {ok:false,errors:['"'+ng.name+'" grubu dolu ('+n+'/'+ng.capacity+'). Başka bir grup seçin.']}; }
+  let amount=0, doPay=false;
+  if(ng&&(o.pay===true||o.pay==='ask')){
+    let def=poolPrice(ng.pool,'group');
+    if(o.pay==='ask'){ doPay=confirm(a.name+' aktife alınıyor ('+ng.name+').\n\nÖdeme kaydı oluşturulsun mu? (Tamam = evet)'); amount=def; }
+    else { doPay=true; amount=Number(String(o.amount||'').replace(',','.')); }
+    if(doPay&&!(amount>0)){ if(o.pay==='ask') doPay=false; else return {ok:false,errors:['Ödeme tutarını girin.']}; } }
+  if(ng){ if(psGrpReal(a.group)&&ld){ const from=a.groupSince||'0000-00-00', to=cDayBefore(ld); if(from<=to) a.groupHistory=(a.groupHistory||[]).concat([{group:a.group,from,to}]); }
+    a.group=ng.id; a.coach=ng.coach; a.kind=null; a.groupSince=date; }
+  a.status='active'; a.leave=null; a.rejoined=date;
+  if(doPay) DB.payments.push({id:'pay'+Date.now()+Math.floor(Math.random()*1000),athlete:a.id,amount:r2(amount),due:date,status:'pending',type:'Aidat',method:'-',paidDate:'',pool:ng.pool});
+  recalcBalances(); save(); return {ok:true,errors:[],paid:doPay};
+}
+function crdAktif(id){
+  const v=k=>document.getElementById(k); const g=v('ak_grp');
+  const r=athReactivate(id,{group:g?g.value:undefined,date:v('ak_date').value,pay:(v('ak_pay')&&v('ak_pay').checked)?true:false,amount:v('ak_amt')?v('ak_amt').value:''});
+  const e=document.getElementById('ak_msg'); if(e){ e.style.color=r.ok?'var(--green)':'var(--red)'; e.textContent=r.ok?'Sporcu aktife alındı.'+(r.paid?' Ödeme kaydı oluşturuldu.':''):r.errors.join(' '); }
+  if(r.ok) setTimeout(()=>openAthlete(id),700);
+}
+function crdAkPrice(){ const g=DB.groups.find(x=>x.id===(document.getElementById('ak_grp')||{}).value), e=document.getElementById('ak_amt'); if(g&&e) e.value=poolPrice(g.pool,'group')||''; }
+{ const _cs2=crdSection; crdSection=function(a){
+    let h=_cs2(a);
+    if(role==='admin'&&!window.__asst&&a.status==='passive'){
+      const t=todayStr(), ld=(a.leave&&a.leave.date)||'', def=(a.leave&&a.leave.group)||a.group, real=psGrpReal(def)||psGrpReal(a.group);
+      const cnt=g=>DB.athletes.filter(x=>x.group===g.id&&x.status==='active').length;
+      const dg=DB.groups.find(x=>x.id===def);
+      h+=`<div id="ak_wrap"><div class="section-title">Yeniden aktife al</div><div class="card"><details open><summary style="cursor:pointer;font-weight:700;">Aktife al${dg?' — eski grup: '+escHtml(dg.name):''}</summary>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px;">
+      ${real?`<div class="field"><label for="ak_grp">Grup</label><select id="ak_grp" onchange="crdAkPrice()">${DB.groups.map(g=>`<option value="${g.id}" ${g.id===def?'selected':''}>${escHtml(g.name)} (${cnt(g)}/${g.capacity})</option>`).join('')}</select></div>`:''}
+      <div class="field"><label for="ak_date">Başlangıç tarihi</label><input type="date" id="ak_date" max="${t}" ${ld?`min="${escHtml(ld)}"`:''} value="${t}"></div></div>
+      ${real?`<label style="display:flex;gap:8px;align-items:center;font-size:14px;margin:4px 0;"><input type="checkbox" id="ak_pay" checked> Ödeme kaydı oluştur (bekliyor)</label>
+      <div class="field"><label for="ak_amt">Tutar (₺)</label><input id="ak_amt" inputmode="decimal" value="${poolPrice((dg||{}).pool,'group')||''}"></div>`:''}
+      <button class="btn primary" onclick="crdAktif('${a.id}')">Aktife al</button><div id="ak_msg" role="alert" style="font-size:12.5px;margin-top:8px;"></div></details></div></div>`;
+    }
+    return h; }; }
+
 /* ============ INIT ============ */
 boot();
 </script>
