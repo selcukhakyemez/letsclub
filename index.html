@@ -11877,7 +11877,7 @@ function renderAsstReqs(c){
 /* ============ KARTTAN PASİFE ALMA (tarihli, geçmiş tarih serbest) ============ */
 function pasifMsg(id,ok,t){ const e=document.getElementById('ps_msg'); if(e){ e.style.color=ok?'var(--green)':'var(--red)'; e.textContent=t; } if(ok) setTimeout(()=>openAthlete(id),600); }
 function athDeactivate(id,l){
-  if(role!=='admin'||window.__asst) return {ok:false,errors:['Pasife alma yalnızca yönetici tarafından yapılır.']};
+  if(role!=='admin'||(window.__asst&&!window.__asstOK)) return {ok:false,errors:['Pasife alma yalnızca yönetici tarafından yapılır.']};
   const a=DB.athletes.find(x=>x.id===id); if(!a) return {ok:false,errors:['Sporcu bulunamadı.']};
   if(a.status==='passive') return {ok:false,errors:['Sporcu zaten pasif.']};
   if(a.status==='trial') return {ok:false,errors:['Deneme sürecindeki sporcu bu ekrandan pasife alınmaz.']};
@@ -11893,7 +11893,7 @@ function crdPasif(id){
 }
 { const _cs=crdSection; crdSection=function(a){
     let h=_cs(a);
-    if(role==='admin'&&!window.__asst&&a.status==='active'){
+    if(role==='admin'&&(!window.__asst||asstHas('cardReq'))&&a.status==='active'){
       const t=todayStr();
       h+=`<div id="ps_wrap"><div class="section-title">Üyelik sonu</div><div class="card"><details><summary style="cursor:pointer;font-weight:700;">Devam etmiyor — pasife al</summary>
       <div style="font-size:12.5px;color:var(--muted);margin:6px 0;">Ayrılış tarihi geçmişte olabilir. Sporcu pasif listesine geçer, kayıtları silinmez.</div>
@@ -11941,7 +11941,7 @@ function psClose(a){
 { const _cr=cRoster; cRoster=function(gid,ds){ const saved=(DB.attendanceLog||{})[gid+'|'+ds]||{};
     return _cr(gid,ds).filter(a=>a.status!=='passive'||saved[a.id]!==undefined||(a.leave&&a.leave.date&&ds<a.leave.date)); }; }
 function athReactivate(id,o){
-  if(role!=='admin'||window.__asst) return {ok:false,errors:['Aktife alma yalnızca yönetici tarafından yapılır.']};
+  if(role!=='admin'||(window.__asst&&!window.__asstOK)) return {ok:false,errors:['Aktife alma yalnızca yönetici tarafından yapılır.']};
   const a=DB.athletes.find(x=>x.id===id); if(!a) return {ok:false,errors:['Sporcu bulunamadı.']};
   if(a.status!=='passive') return {ok:false,errors:['Sporcu pasif değil.']};
   o=o||{}; const t=todayStr(), date=o.date||t, L=a.leave, ld=(L&&L.date)||'';
@@ -11972,7 +11972,7 @@ function crdAktif(id){
 function crdAkPrice(){ const g=DB.groups.find(x=>x.id===(document.getElementById('ak_grp')||{}).value), e=document.getElementById('ak_amt'); if(g&&e) e.value=poolPrice(g.pool,'group')||''; }
 { const _cs2=crdSection; crdSection=function(a){
     let h=_cs2(a);
-    if(role==='admin'&&!window.__asst&&a.status==='passive'){
+    if(role==='admin'&&(!window.__asst||asstHas('cardReq'))&&a.status==='passive'){
       const t=todayStr(), ld=(a.leave&&a.leave.date)||'', def=(a.leave&&a.leave.group)||a.group, real=psGrpReal(def)||psGrpReal(a.group);
       const cnt=g=>DB.athletes.filter(x=>x.group===g.id&&x.status==='active').length;
       const dg=DB.groups.find(x=>x.id===def);
@@ -11985,6 +11985,23 @@ function crdAkPrice(){ const g=DB.groups.find(x=>x.id===(document.getElementById
       <button class="btn primary" onclick="crdAktif('${a.id}')">Aktife al</button><div id="ak_msg" role="alert" style="font-size:12.5px;margin-top:8px;"></div></details></div></div>`;
     }
     return h; }; }
+
+/* ============ YARDIMCI YÖNETİCİ: pasife al / aktife al (onaya düşer) ============ */
+function asstWrapDo(fn){ return function(){ window.__asstOK=1; try{ return fn.apply(null,arguments); } finally{ window.__asstOK=0; } }; }
+ASST_ORIG.deact=asstWrapDo(athDeactivate); ASST_ORIG.react=asstWrapDo(athReactivate);
+{ const _s=asstSubmit; asstSubmit=function(op,args,athId,label){
+    if(op!=='deact'&&op!=='react') return _s.apply(this,arguments);
+    if(!window.__asst||!asstHas('cardReq')) return {ok:false,errors:['Bu işlem için yetkiniz yok.']};
+    const need=asstHas; const keep=asstHas; try{ asstHas=function(p){ return p==='plFinance'?true:keep(p); }; return _s.apply(this,arguments); } finally{ asstHas=keep; } }; }
+{ const _cp=crdPasif; crdPasif=function(id){ if(!window.__asst) return _cp(id);
+    const v=k=>document.getElementById(k).value; const l={date:v('ps_date'),category:v('ps_cat'),note:v('ps_note')};
+    const r=asstSubmit('deact',[id,l],id,'Pasife alma: '+athleteName(id)+' · ayrılış '+fmtDate(l.date)+' · '+(l.category||'')+(l.note?' — '+l.note:''));
+    pasifMsg(id,r.ok,r.ok?'Onaya gönderildi. Yönetici onaylayınca uygulanır.':r.errors.join(' ')); }; }
+{ const _ca=crdAktif; crdAktif=function(id){ if(!window.__asst) return _ca(id);
+    const v=k=>document.getElementById(k); const o={group:v('ak_grp')?v('ak_grp').value:undefined,date:v('ak_date').value,pay:!!(v('ak_pay')&&v('ak_pay').checked),amount:v('ak_amt')?v('ak_amt').value:''};
+    const g=DB.groups.find(x=>x.id===o.group);
+    const r=asstSubmit('react',[id,o],id,'Aktife alma: '+athleteName(id)+(g?' · '+g.name:'')+' · '+fmtDate(o.date)+(o.pay?' · ödeme kaydı '+o.amount+' ₺':''));
+    const e=document.getElementById('ak_msg'); if(e){ e.style.color=r.ok?'var(--green)':'var(--red)'; e.textContent=r.ok?'Onaya gönderildi. Yönetici onaylayınca uygulanır.':r.errors.join(' '); } if(r.ok) setTimeout(()=>openAthlete(id),700); }; }
 
 /* ============ INIT ============ */
 boot();
