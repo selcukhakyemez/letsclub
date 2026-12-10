@@ -629,7 +629,7 @@ function render(){
   const fns={dashboard:renderDashboard,athletes:renderAthletes,parents:renderParents,groups:renderGroups,
     schedule:renderSchedule,trainplan:renderTrainPlan,weekly:renderWeekly,makeups:renderMakeups,times:renderTimes,levels:renderLevels,attendance:renderAttendance,development:renderDevelopment,competitions:renderCompetitions,
     crm:renderCRM,coaches:renderCoaches,payments:renderPayments,announcements:renderAnnouncements,tickets:renderTickets,
-    absences:(c=>renderAbsences(c)),reports:renderReports,settings:renderSettings,ai:renderAI,approvals:renderApprovals,insights:renderInsights,rentals:renderRentals,extpk:(c=>renderExtPk(c)),plsum:(c=>renderPlSummary(c)),expiring:(c=>renderExpiring(c)),agecats:(c=>renderAgeCats(c)),branchrep:(c=>renderBranchRep(c)),home:(c=>renderHome(c)),race:(c=>renderRace(c)),pen:(c=>renderPen(c)),asstreqs:(c=>renderAsstReqs(c)),plnopkg:(c=>renderPlNoPkg(c)),plfin:(c=>renderPlFin(c)),yearly:(c=>renderYearly(c)),myyear:(c=>renderMyYear(c)),guide:(c=>renderGuide(c)),effscore:(c=>renderEffScore(c)),plcancels:(c=>renderPlCancels(c)),daychanges:(c=>renderDayChanges(c)),summary:(c=>renderDashboard(c)),hub_sporcular:(c=>renderHub(c,'sporcular')),hub_dersler:(c=>renderHub(c,'dersler')),hub_gelisim:(c=>renderHub(c,'gelisim')),hub_antrenorler:(c=>renderHub(c,'antrenorler')),hub_finans:(c=>renderHub(c,'finans')),hub_iletisim:(c=>renderHub(c,'iletisim')),hub_onaylar:(c=>renderHub(c,'onaylar')),hub_sistem:(c=>renderHub(c,'sistem')),hub_eglence:(c=>renderHub(c,'eglence')),asstmode:(c=>renderAsstMode(c)),finance:renderFinance,poolreport:renderPoolReport,dailylessons:renderDailyLessons,monthlylessons:renderMonthlyLessons,ratings:renderRatings,myratings:renderMyRatings,rate:renderRate,messages:renderMessages,surveys:renderSurveys,leaves:renderLeaves,discounts:renderDiscounts,devreport:renderDevReport,audit:renderAudit,payroll:renderPayroll,atthist:renderAttHistory,newitems:renderNewItems,privlesson:renderPrivLessons};
+    absences:(c=>renderAbsences(c)),reports:renderReports,settings:renderSettings,ai:renderAI,approvals:renderApprovals,insights:renderInsights,rentals:renderRentals,extpk:(c=>renderExtPk(c)),plsum:(c=>renderPlSummary(c)),expiring:(c=>renderExpiring(c)),agecats:(c=>renderAgeCats(c)),branchrep:(c=>renderBranchRep(c)),home:(c=>renderHome(c)),race:(c=>renderRace(c)),pen:(c=>renderPen(c)),asstreqs:(c=>renderAsstReqs(c)),plnopkg:(c=>renderPlNoPkg(c)),plfin:(c=>renderPlFin(c)),yearly:(c=>renderYearly(c)),myyear:(c=>renderMyYear(c)),guide:(c=>renderGuide(c)),effscore:(c=>renderEffScore(c)),revenue:(c=>renderRevenue(c)),plcancels:(c=>renderPlCancels(c)),daychanges:(c=>renderDayChanges(c)),summary:(c=>renderDashboard(c)),hub_sporcular:(c=>renderHub(c,'sporcular')),hub_dersler:(c=>renderHub(c,'dersler')),hub_gelisim:(c=>renderHub(c,'gelisim')),hub_antrenorler:(c=>renderHub(c,'antrenorler')),hub_finans:(c=>renderHub(c,'finans')),hub_iletisim:(c=>renderHub(c,'iletisim')),hub_onaylar:(c=>renderHub(c,'onaylar')),hub_sistem:(c=>renderHub(c,'sistem')),hub_eglence:(c=>renderHub(c,'eglence')),asstmode:(c=>renderAsstMode(c)),finance:renderFinance,poolreport:renderPoolReport,dailylessons:renderDailyLessons,monthlylessons:renderMonthlyLessons,ratings:renderRatings,myratings:renderMyRatings,rate:renderRate,messages:renderMessages,surveys:renderSurveys,leaves:renderLeaves,discounts:renderDiscounts,devreport:renderDevReport,audit:renderAudit,payroll:renderPayroll,atthist:renderAttHistory,newitems:renderNewItems,privlesson:renderPrivLessons};
   c.innerHTML='';
   (fns[route]||renderDashboard)(c);
 }
@@ -12360,7 +12360,7 @@ const WKS_SEL={off:null};
 function cirMonday(ds){ const d=parseYmd(ds); d.setDate(d.getDate()-((d.getDay()+6)%7)); return ymd(d); }
 function wkSelOff(){ if(WKS_SEL.off===null) return parseYmd(todayStr()).getDay()===1?-1:0; return WKS_SEL.off; }
 function wkSelSet(o){ WKS_SEL.off=o; if($('#aiBody')) aiDraw(); }
-const CIRO={mode:'month',off:0};
+const CIRO={mode:'month',off:0,pool:'__all'};
 const CIRO_NAMES={day:'Günlük',week:'Haftalık',month:'Aylık',year:'Yıllık'};
 function cirRange(mode,off,ref){
   const t=ref||todayStr(); const d=parseYmd(t); let a,b;
@@ -12377,15 +12377,15 @@ function cirLabel(mode,r){
 function cirPrev(mode,off){ const R=cirRange(mode,off-1), C=cirRange(mode,off); if(!C.cur) return R; const t=todayStr(); const n=Math.round((parseYmd(t)-parseYmd(C.a))/864e5);
   return {a:R.a,b:(mode==='day'?R.a:fbAddDays(R.a,Math.min(n,Math.round((parseYmd(R.b)-parseYmd(R.a))/864e5))))}; }
 function cirStats(a,b){
-  const P=(DB.payments||[]); const paid=P.filter(p=>p.status==='paid'&&String(p.paidDate||'').slice(0,10)>=a&&String(p.paidDate||'').slice(0,10)<=b);
+  const fp=CIRO.pool&&CIRO.pool!=='__all'?CIRO.pool:null; const P=(DB.payments||[]).filter(p=>!fp||(typeof payPool==='function'?payPool(p):'')===fp); const paid=P.filter(p=>p.status==='paid'&&String(p.paidDate||'').slice(0,10)>=a&&String(p.paidDate||'').slice(0,10)<=b);
   const sum=l=>r2(l.reduce((s,p)=>s+(Number(p.amount)||0),0));
-  const ex=(DB.expenses||[]).filter(x=>x.date>=a&&x.date<=b); const due=P.filter(p=>p.due&&p.due>=a&&p.due<=b);
+  const ex=(DB.expenses||[]).filter(x=>x.date>=a&&x.date<=b&&(!fp||x.pool===fp)); const due=P.filter(p=>p.due&&p.due>=a&&p.due<=b);
   const pool={},meth={},typ={},day={}; paid.forEach(p=>{ const v=Number(p.amount)||0; const pl=(typeof payPool==='function'?payPool(p):'')||'Havuzsuz'; pool[pl]=(pool[pl]||0)+v; const m=p.method&&p.method!=='-'?p.method:'Belirtilmemiş'; meth[m]=(meth[m]||0)+v; const ty=p.type||'Aidat'; typ[ty]=(typ[ty]||0)+v; const d=String(p.paidDate).slice(0,10); day[d]=(day[d]||0)+v; });
   return {sum:sum(paid),n:paid.length,exp:sum(ex),dueSum:sum(due),dueN:due.length,duePaid:sum(due.filter(p=>p.status==='paid')),pool,meth,typ,day};
 }
 function cirPct(c,p){ return p>0?Math.round((c-p)/p*100):null; }
 function cirComment(mode,off){
-  const R=cirRange(mode,off), Pr=cirPrev(mode,off), S=cirStats(R.a,R.b), Q=cirStats(Pr.a,Pr.b); const out=[]; const nm={day:'Gün',week:'Hafta',month:'Ay',year:'Yıl'}[mode];
+  const R=cirRange(mode,off), Pr=cirPrev(mode,off), S=cirStats(R.a,R.b), Q=cirStats(Pr.a,Pr.b); const out=[]; if(CIRO.pool!=='__all') out.push('Havuz filtresi: <b>'+escHtml(CIRO.pool)+'</b> (yorum yalnızca bu havuzu kapsar).'); const nm={day:'Gün',week:'Hafta',month:'Ay',year:'Yıl'}[mode];
   const pc=cirPct(S.sum,Q.sum); const pv={day:'önceki gün',week:'önceki hafta',month:'önceki ay',year:'önceki yıl'}[mode]+(R.cur?' (aynı süre)':'');
   if(!S.n) out.push('Bu dönemde tahsilat kaydı yok.');
   else out.push(`Tahsilat <b>${money(S.sum)}</b> (${S.n} ödeme). ${pc===null?(Q.sum?'':'Karşılaştırılacak önceki dönem verisi yok.'):`${pv} ile karşılaştırıldığında <b style="color:var(--${pc>=0?'green':'red'});">${pc>=0?'+':''}${pc}%</b> (${pc>=0?'+':''}${money(r2(S.sum-Q.sum))}).`}`);
@@ -12393,12 +12393,12 @@ function cirComment(mode,off){
   if(pc!==null&&pc>=25) out.push('Güçlü artış: yeni kayıt, paket satışı veya toplu ödeme etkisi olabilir; sürdürülebilir olup olmadığına bakın.');
   const days=Object.keys(S.day); if(days.length>1&&(mode==='week'||mode==='month')){ const best=days.sort((x,y)=>S.day[y]-S.day[x])[0]; out.push(`En yüksek tahsilat günü <b>${fmtDate(best)}</b> (${money(S.day[best])}).`); }
   if(mode==='year'&&days.length){ const mm={}; days.forEach(d=>{ mm[d.slice(0,7)]=(mm[d.slice(0,7)]||0)+S.day[d]; }); const bm=Object.keys(mm).sort((x,y)=>mm[y]-mm[x])[0]; out.push(`En güçlü ay <b>${parseYmd(bm+'-01').toLocaleDateString('tr-TR',{month:'long'})}</b> (${money(r2(mm[bm]))}).`); }
-  const pl=Object.keys(S.pool).sort((x,y)=>S.pool[y]-S.pool[x]); if(pl.length>1&&S.sum>0){ const sh=Math.round(S.pool[pl[0]]/S.sum*100); out.push(`Gelirin <b>%${sh}</b>’i ${escHtml(pl[0])} havuzundan geliyor${sh>=70?'; tek havuza bağımlılık yüksek.':'.'}`); }
+  const pl=Object.keys(S.pool).sort((x,y)=>S.pool[y]-S.pool[x]); if(CIRO.pool==='__all'&&pl.length>1&&S.sum>0){ const sh=Math.round(S.pool[pl[0]]/S.sum*100); out.push(`Gelirin <b>%${sh}</b>’i ${escHtml(pl[0])} havuzundan geliyor${sh>=70?'; tek havuza bağımlılık yüksek.':'.'}`); }
   const me=Object.keys(S.meth).sort((x,y)=>S.meth[y]-S.meth[x]); if(me.length&&S.sum>0){ const sh=Math.round(S.meth[me[0]]/S.sum*100); if(sh>=60) out.push(`Tahsilatın %${sh}’i <b>${escHtml(me[0])}</b> ile; ${/nakit/i.test(me[0])?'nakit takibini (kasa sayımı) düzenli yapın.':'ödeme yöntemi dağılımı tek kanala yoğunlaşmış.'}`); }
   if(mode!=='day'&&S.dueSum>0){ const r=Math.round(S.duePaid/S.dueSum*100); out.push(`Bu dönem vadesi gelen ${money(S.dueSum)} tutarın <b>%${r}</b>’i tahsil edildi${r<80?'; kalan '+money(r2(S.dueSum-S.duePaid))+' için takip gerekli.':'.'}`); }
   if(R.cur&&(mode==='month'||mode==='year')){ const t=todayStr(); const tot=Math.round((parseYmd(R.b)-parseYmd(R.a))/864e5)+1, el=Math.round((parseYmd(t)-parseYmd(R.a))/864e5)+1; if(el>=5&&S.sum>0) out.push(`Bu hızla dönem sonu tahmini tahsilat yaklaşık <b>${money(Math.round(S.sum/el*tot))}</b> (${el}/${tot} gün geçti; ödemeler eşit dağılmadığı için kaba bir tahmindir).`); }
   if(S.exp>0) out.push(`Manuel girilen giderler ${money(S.exp)}; tahsilat − gider = <b>${money(r2(S.sum-S.exp))}</b> (antrenör ücretleri bu hesaba dahil değil, Aylık Rapor’da görünür).`);
-  const t=todayStr(); const od=(DB.payments||[]).filter(p=>p.status!=='paid'&&p.due&&p.due<t); const odS=r2(od.reduce((s,p)=>s+(Number(p.amount)||0),0)); if(od.length) out.push(`Genel gecikmiş alacak: <b>${money(odS)}</b> (${od.length} ödeme).`);
+  const t=todayStr(); const od=(DB.payments||[]).filter(p=>p.status!=='paid'&&p.due&&p.due<t&&(CIRO.pool==='__all'||(typeof payPool==='function'?payPool(p):'')===CIRO.pool)); const odS=r2(od.reduce((s,p)=>s+(Number(p.amount)||0),0)); if(od.length) out.push(`Gecikmiş alacak: <b>${money(odS)}</b> (${od.length} ödeme).`);
   return out;
 }
 function cirDayLabel(d){ return fmtDate(d)+' '+['Paz','Pzt','Sal','Çar','Per','Cum','Cmt'][parseYmd(d).getDay()]; }
@@ -12411,25 +12411,38 @@ function cirHtml(){
   const m=CIRO.mode, o=CIRO.off, R=cirRange(m,o), S=cirStats(R.a,R.b), Q=cirStats(cirPrev(m,o).a,cirPrev(m,o).b);
   let rows=''; 
   if(m==='year'){ const mm={}; Object.keys(S.day).forEach(d=>{ mm[d.slice(0,7)]=(mm[d.slice(0,7)]||0)+S.day[d]; }); const y=R.a.slice(0,4);
-    for(let i=1;i<=12;i++){ const k=y+'-'+String(i).padStart(2,'0'); const v=r2(mm[k]||0); rows+=`<tr><td>${parseYmd(k+'-01').toLocaleDateString('tr-TR',{month:'long'})}</td><td class="n">${v?money(v):'—'}</td></tr>`; } }
-  else if(m!=='day'){ let d=R.a; while(d<=R.b){ const v=r2(S.day[d]||0); rows+=`<tr><td>${cirDayLabel(d)}</td><td class="n">${v?money(v):'—'}</td></tr>`; d=fbAddDays(d,1); } }
+    for(let i=1;i<=12;i++){ const k=y+'-'+String(i).padStart(2,'0'); const v=r2(mm[k]||0); rows+=`<tr style="cursor:pointer;" onclick="cirDrill('month','${k}-01')"><td><span class="rowlink">${parseYmd(k+'-01').toLocaleDateString('tr-TR',{month:'long'})}</span></td><td class="n">${v?money(v):'—'}</td></tr>`; } }
+  else if(m!=='day'){ let d=R.a; while(d<=R.b){ const v=r2(S.day[d]||0); rows+=`<tr style="cursor:pointer;" onclick="cirDrill('day','${d}')"><td><span class="rowlink">${cirDayLabel(d)}</span></td><td class="n">${v?money(v):'—'}</td></tr>`; d=fbAddDays(d,1); } }
   const tbl=(title,obj)=>{ const k=Object.keys(obj).sort((x,y)=>obj[y]-obj[x]); return `<div class="card" style="flex:1;min-width:220px;"><div style="font-weight:800;margin-bottom:6px;">${title}</div>${k.map(x=>`<div style="display:flex;justify-content:space-between;font-size:13px;padding:3px 0;border-bottom:1px solid var(--line);"><span>${escHtml(x)}</span><b>${money(r2(obj[x]))}</b></div>`).join('')||'<div style="font-size:13px;color:var(--muted);">Kayıt yok</div>'}</div>`; };
   return `<div class="grid kpi">${cirTiles()}</div>
   <div class="card" style="margin-top:16px;"><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
    ${['day','week','month','year'].map(x=>`<button class="btn sm ${m===x?'primary':''}" onclick="cirSet('${x}',0)">${CIRO_NAMES[x]}</button>`).join('')}
+   <select id="cr_pool" onchange="cirPool(this.value)" style="border:1px solid var(--line);border-radius:8px;padding:6px 8px;font-size:13px;background:var(--bg);color:var(--ink);"><option value="__all">Tüm havuzlar</option>${(DB.pools||[]).map(x=>`<option value="${escHtml(x.name)}" ${CIRO.pool===x.name?'selected':''}>${escHtml(x.name)}</option>`).join('')}</select>
    <span style="flex:1;"></span><button class="btn sm" onclick="cirShift(-1)" aria-label="Önceki">←</button><b style="min-width:190px;text-align:center;">${escHtml(cirLabel(m,R))}</b><button class="btn sm" onclick="cirShift(1)" aria-label="Sonraki" ${o>=0?'disabled':''}>→</button></div>
    <div class="grid kpi" style="margin-top:12px;"><div class="card"><div class="label">Tahsilat (ciro)</div><div class="val">${money(S.sum)}</div><div style="font-size:12px;color:var(--muted);">${S.n} ödeme · önceki: ${money(Q.sum)}</div></div>
    <div class="card"><div class="label">Manuel gider</div><div class="val">${money(S.exp)}</div></div>
    <div class="card"><div class="label">Tahsilat − gider</div><div class="val">${money(r2(S.sum-S.exp))}</div></div>
    ${m==='day'?'':`<div class="card"><div class="label">Vadesi gelen</div><div class="val">${money(S.dueSum)}</div><div style="font-size:12px;color:var(--muted);">tahsil edilen ${money(S.duePaid)}</div></div>`}</div></div>
   ${cirAiHtml(m,o)}
-  ${rows?`<div class="card" style="margin-top:16px;padding:0;overflow-x:auto;"><table><thead><tr><th>${m==='year'?'Ay':'Gün'}</th><th class="n">Tahsilat</th></tr></thead><tbody>${rows}</tbody></table></div>`:''}
+  ${rows?`<div class="card" style="margin-top:16px;padding:0;overflow-x:auto;"><table><thead><tr><th>${m==='year'?'Ay (ayrıntı için tıklayın)':'Gün (ayrıntı için tıklayın)'}</th><th class="n">Tahsilat</th></tr></thead><tbody>${rows}</tbody></table></div>`:''}
   <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:16px;">${tbl('Havuza göre',S.pool)}${tbl('Ödeme yöntemine göre',S.meth)}${tbl('Gelir türüne göre',S.typ)}</div>`;
 }
-function cirSet(mode,off){ CIRO.mode=mode; CIRO.off=off||0; finTab='period'; if(route==='finance') renderFinance($('#content')); else { route='finance'; render(); } }
-function cirShift(d){ CIRO.off=Math.min(0,CIRO.off+d); renderFinance($('#content')); }
-{ const o=finTabs; finTabs=function(){ let h=o(); if(role==='admin'&&!window.__accView&&!window.__asst){ const add=`<div class="p ${finTab==='period'?'active':''}" onclick="finTab='period';renderFinance($('#content'))">Ciro & Tahsilat</div>`; h=h.replace(/(<div class="pillbar">)/,'$1'+add); } return h; }; }
-{ const o=renderFinance; renderFinance=function(c){ if(role==='admin'&&!window.__accView&&!window.__asst&&finTab==='period'){ c.innerHTML=finTabs()+cirHtml(); return; } return o.apply(this,arguments); }; }
+function cirOffFor(mode,ds){ const t=todayStr(), a=parseYmd(t), b=parseYmd(ds);
+  if(mode==='day') return Math.round((b-a)/864e5); if(mode==='week') return Math.round((parseYmd(cirMonday(ds))-parseYmd(cirMonday(t)))/6048e5);
+  if(mode==='month') return (b.getFullYear()-a.getFullYear())*12+b.getMonth()-a.getMonth(); return b.getFullYear()-a.getFullYear(); }
+function cirDrill(mode,ds){ CIRO.mode=mode; CIRO.off=Math.min(0,cirOffFor(mode,ds)); renderRevenue($('#content')); window.scrollTo&&window.scrollTo(0,0); }
+function cirPool(v){ CIRO.pool=v||'__all'; renderRevenue($('#content')); }
+function cirSet(mode,off){ CIRO.mode=mode; CIRO.off=off||0; if(route==='revenue') renderRevenue($('#content')); else { route='revenue'; render(); } }
+function renderRevenue(c){ if(role!=='admin'||window.__asst){ c.innerHTML=''; return; } c.innerHTML=cirHtml(); }
+function cirShift(d){ CIRO.off=Math.min(0,CIRO.off+d); renderRevenue($('#content')); }
+(function(){
+  const ins=(arr,id,after,o)=>{ if(!arr||arr.some(x=>x.id===id)) return; const i=arr.findIndex(x=>x.id===after); arr.splice(i>=0?i+1:arr.length,0,o); };
+  ins(NAV.admin,'revenue','finance',{id:'revenue',label:'Ciro & Tahsilat',ic:'📈'});
+  TITLES.revenue='Ciro & Tahsilat'; HUB_DESC.revenue='Günlük, haftalık, aylık, yıllık ciro ve AI yorumu';
+  const g=NAV_GROUPS.admin.find(x=>x[0]==='Finans'); if(g&&g[1].indexOf('revenue')<0) g[1].splice(g[1].indexOf('finance')+1,0,'revenue');
+  HUB_ADM.forEach(h=>{ if(h.id==='finans'&&h.items.indexOf('revenue')<0) h.items.splice(h.items.indexOf('finance')+1,0,'revenue'); });
+  HUB_TABS.forEach(gr=>{ if(gr.some(x=>x[0]==='finance')&&!gr.some(x=>x[0]==='revenue')) gr.splice(gr.findIndex(x=>x[0]==='finance')+1,0,['revenue','Ciro & Tahsilat']); });
+})();
 { const o=aiViewRev; aiViewRev=function(){ if(role!=='admin') return ''; let h=o(); try{ h=`<div class="grid kpi">${cirTiles()}</div>`+cirAiHtml('month',0)+cirAiHtml('week',0)+'<div style="height:16px;"></div>'+h; }catch(e){} return h; }; }
 
 /* ============ INIT ============ */
