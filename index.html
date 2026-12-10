@@ -6150,7 +6150,7 @@ function cPlManualCard(){
   const hrs=[]; for(let h=PL_FIRST;h<=PL_LAST;h+=0.5) hrs.push(h);
   return `<div class="card" style="margin-bottom:14px;"><b>Özel ders ekle</b><div style="font-size:12.5px;color:var(--muted);margin:4px 0 10px;">Eklediğiniz ders hemen takvime girer, yöneticiye bilgi gider. Sporcunun paketi yoksa ders “paketsiz” işaretlenir.</div>
   <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;">
-  <div class="field" style="margin:0;min-width:200px;"><label for="pm_ath">Sporcu</label><select id="pm_ath">${aths.map(a=>`<option value="${escHtml(a.id)}">${escHtml(a.name)}</option>`).join('')}</select></div>
+  <div class="field" style="margin:0;min-width:200px;"><label for="pm_ath">Sporcu</label><select id="pm_ath" onchange="plPoolFromAth()">${aths.map(a=>`<option value="${escHtml(a.id)}">${escHtml(a.name)}</option>`).join('')}</select></div>
   <div class="field" style="margin:0;"><label for="pm_date">Tarih</label><input type="date" id="pm_date" value="${ymd(new Date())}" min="${ymd(new Date())}"></div>
   <div class="field" style="margin:0;"><label for="pm_hour">Saat</label><select id="pm_hour">${hrs.map(h=>`<option value="${h}">${plT(h)}</option>`).join('')}</select></div>
   <div class="field" style="margin:0;flex:1;min-width:140px;"><label for="pm_note">Not</label><input id="pm_note" maxlength="200"></div>
@@ -6482,10 +6482,10 @@ function cPlManualCard(){
   <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;">
   ${isAdmin?`<div class="field" style="margin:0;min-width:160px;"><label for="pm_coach">Antrenör</label><select id="pm_coach">${DB.coaches.map(c=>`<option value="${escHtml(c.id)}">${escHtml(c.name)}</option>`).join('')}</select></div>`:''}
   <div class="field" style="margin:0;"><label for="pm_type">Ders türü</label><select id="pm_type" onchange="cPlTypeChanged()"><option value="1">Bireysel</option><option value="2">İkili</option><option value="3">Üçlü</option></select></div>
-  <div class="field" style="margin:0;min-width:180px;"><label for="pm_ath">Sporcu</label><select id="pm_ath">${opt(true)}</select></div>
-  <div class="field" id="pm_w2" style="margin:0;min-width:180px;display:none;"><label for="pm_ath2">2. sporcu</label><select id="pm_ath2">${opt(true)}</select></div>
-  <div class="field" id="pm_w3" style="margin:0;min-width:180px;display:none;"><label for="pm_ath3">3. sporcu</label><select id="pm_ath3">${opt(true)}</select></div>
-  <div class="field" style="margin:0;"><label for="pm_pool">Havuz</label><select id="pm_pool"><option value="">Otomatik</option>${DB.pools.map(p=>`<option value="${escHtml(p.name)}">${escHtml(p.name)}</option>`).join('')}</select></div>
+  <div class="field" style="margin:0;min-width:180px;"><label for="pm_ath">Sporcu</label><select id="pm_ath" onchange="plPoolFromAth()">${opt(true)}</select></div>
+  <div class="field" id="pm_w2" style="margin:0;min-width:180px;display:none;"><label for="pm_ath2">2. sporcu</label><select id="pm_ath2" onchange="plPoolFromAth()">${opt(true)}</select></div>
+  <div class="field" id="pm_w3" style="margin:0;min-width:180px;display:none;"><label for="pm_ath3">3. sporcu</label><select id="pm_ath3" onchange="plPoolFromAth()">${opt(true)}</select></div>
+  <div class="field" style="margin:0;"><label for="pm_pool">Havuz</label><select id="pm_pool"><option value="">— seçin —</option>${(window.__asst?asstPools():DB.pools.map(p=>p.name)).map(n=>`<option value="${escHtml(n)}">${escHtml(n)}</option>`).join('')}</select></div>
   <div class="field" style="margin:0;"><label for="pm_date">Tarih</label><input type="date" id="pm_date" value="${ymd(new Date())}" min="${plMinDate(isAdmin)}"></div>
   <div class="field" style="margin:0;"><label for="pm_hour">Saat</label><select id="pm_hour">${hrs.map(h=>`<option value="${h}">${plT(h)}</option>`).join('')}</select></div>
   <div class="field" style="margin:0;flex:1;min-width:140px;"><label for="pm_note">Not</label><input id="pm_note" maxlength="200"></div>
@@ -12139,6 +12139,49 @@ ASST_ORIG.plink=asstWrapDo(function(aid,pkid,pay){
       ${pend.map(r=>`<div style="font-size:13px;margin-top:6px;">⏳ Onay bekliyor: ${escHtml(r.label)}</div>`).join('')}
       ${l.slice(0,8).map(p=>`<div style="font-size:12.5px;margin-top:6px;border-top:1px solid var(--line);padding-top:6px;display:flex;justify-content:space-between;gap:8px;"><span>${escHtml(fmtDate(p.paidDate||p.due))} · ${escHtml(p.type||'Ödeme')}${p.status==='paid'?'':' <span class="badge '+(p.status==='overdue'?'red':'amber')+'">'+(p.status==='overdue'?'Gecikmiş':'Bekliyor')+'</span>'}</span><b>${money(p.amount)}</b></div>`).join('')}</div>`; }
     return o(id); }; }
+
+/* ============ ÖZEL DERS: havuz kayıtlı havuzdan gelir · yanlış havuz düzeltilebilir ============ */
+function athRegPool(athId){
+  const a=DB.athletes.find(x=>x.id===athId); if(!a) return '';
+  const ok=p=>p&&DB.pools.some(x=>x.name===p)?p:'';
+  let pk=null; try{ pk=pickPackage(athId); }catch(e){}
+  const any=(DB.plPackages||[]).find(p=>p.athlete===athId&&ok(p.pool));
+  const g=a.group&&DB.groups.find(x=>x.id===a.group);
+  return ok(a.privPool)||ok(pk&&pk.pool)||ok(any&&any.pool)||ok(g&&g.pool)||'';
+}
+{ const o=cPlPoolOfAth; cPlPoolOfAth=function(athId){ return athRegPool(athId)||o(athId); }; }
+function plPoolOptsList(){ return window.__asst?asstPools():DB.pools.map(p=>p.name); }
+function plPoolFromAth(){
+  const sel=document.getElementById('pm_pool'); if(!sel) return;
+  for(const id of ['pm_ath','pm_ath2','pm_ath3']){ const e=document.getElementById(id); if(e&&e.value){ const p=athRegPool(e.value); if(p&&Array.from(sel.options).some(o=>o.value===p)){ sel.value=p; } return; } }
+}
+{ const _s=cPlManualSubmit; cPlManualSubmit=function(){ const p=document.getElementById('pm_pool');
+    if(p&&!p.value){ const res=document.getElementById('pm_res'); if(res){ res.style.color='var(--red)'; res.textContent='Havuzu seçin.'; } return; }
+    return _s.apply(this,arguments); }; }
+/* mevcut dersin havuzu: yönetici ve yardımcı yönetici */
+{ const _pe=plEdit; plEdit=function(id){ _pe(id); try{
+    const p=(DB.privateLessons||[]).find(x=>x.id===id); if(!p||role!=='admin'||document.getElementById('pe_pool')) return;
+    const cur=lessonPool(p)||''; const list=plPoolOptsList(); if(cur&&list.indexOf(cur)<0) return;
+    const why=document.getElementById('pe_why'); if(!why) return;
+    why.closest('.field').insertAdjacentHTML('beforebegin',`<div class="field"><label for="pe_pool">Havuz</label><select id="pe_pool">${list.map(n=>`<option value="${escHtml(n)}"${n===cur?' selected':''}>${escHtml(n)}</option>`).join('')}</select><div style="font-size:12px;color:var(--muted);margin-top:4px;">Yanlış havuza girildiyse buradan düzeltin. Ders başka havuzdaki bir pakete bağlıysa bağlantı kalkar (yönetici); yardımcı yönetici bu durumda yöneticiye başvurur.</div></div>`);
+  }catch(e){ console.error(e); } }; }
+{ const _pa=plEditApply; plEditApply=function(id,ds,h,coachArg,why){
+    const p=(DB.privateLessons||[]).find(x=>x.id===id); const sel=document.getElementById('pe_pool'); const np=sel?sel.value:'';
+    if(!p||!np||role!=='admin'||np===(lessonPool(p)||'')) return _pa.apply(this,arguments);
+    if(!DB.pools.some(x=>x.name===np)||(window.__asst&&asstPools().indexOf(np)<0)) return {ok:false,errors:['Bu havuz için yetkiniz yok.']};
+    if(!canEditPL(p)) return {ok:false,errors:['Bu ders düzenlenemez.']};
+    const sid=p.sid||p.id; const list=[p].concat((DB.privateLessons||[]).filter(x=>!x._stub&&x.id!==p.id&&(x.sid||x.id)===sid&&x.coach===p.coach&&x.date===p.date&&x.hour===p.hour&&canEditPL(x)));
+    const pkOf=x=>x.pkg?(DB.plPackages||[]).find(k=>k.id===x.pkg):null;
+    if(window.__asst&&list.some(x=>{ const k=pkOf(x); return k&&k.pool&&k.pool!==np; })) return {ok:false,errors:['Bu ders başka havuzdaki bir pakete bağlı. Havuzu yönetici düzeltebilir.']};
+    const timeChanged=!(ds===p.date&&parseFloat(h)===p.hour&&(!coachArg||coachArg===p.coach));
+    if(timeChanged){ const r=_pa.apply(this,arguments); if(!r.ok) return r; }
+    const by=window.__asst?'yardimci':'admin';
+    list.forEach(x=>{ const old=lessonPool(x)||''; const k=pkOf(x); if(k&&k.pool&&k.pool!==np){ x.pkg=''; x.unpackaged=true; }
+      x.poolLog=((x.poolLog||[]).concat([{from:old,to:np,at:todayStr(),by}])).slice(-5); x.pool=np; delete x.poolFix; });
+    try{ if(!window.__asst) recalcBalances(); }catch(e){}
+    save(); return {ok:true,errors:[],n:list.length,pool:np}; }; }
+{ const _pd=plEditDo; plEditDo=function(id){ const p=(DB.privateLessons||[]).find(x=>x.id===id); const before=p?(lessonPool(p)||''):''; const sel=document.getElementById('pe_pool'); const np=sel?sel.value:'';
+    _pd(id); if(p&&np&&np!==before&&lessonPool(p)===np&&typeof plMsg==='string') plMsg=(plMsg||'')+' Havuz: '+np+'.'; }; }
 
 /* ============ INIT ============ */
 boot();
