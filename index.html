@@ -12280,6 +12280,28 @@ function aiViewRev(){
 { const o=aiDraw; aiDraw=function(){ if(aiTab==='rev'&&role==='admin'){ window.__aiActions={}; const b=$('#aiBody'); if(b) b.innerHTML=aiViewRev(); return; } return o.apply(this,arguments); }; }
 { const o=aiClubSummary; aiClubSummary=function(){ const s=o.apply(this,arguments); try{ if(role==='admin'){ const act=DB.athletes.filter(a=>a.status==='active'); const hi=act.filter(a=>aiRisk(a,true).level==='Yüksek'); const sum=hi.reduce((x,a)=>x+aiFee(a),0); if(hi.length&&sum) s.bullets.push(`Yüksek riskli sporcuların aylık geliri yaklaşık ${money(sum)}.`); const ren=aiPkgRenewals().length; if(ren) s.bullets.push(`${ren} özel ders paketi bitmek üzere veya bitti (Gelir & Yenileme sekmesi).`); } }catch(e){ console.error(e); } return s; }; }
 
+/* ============ KALAN DERS / BİTİŞ (öğrenci kartı) ============ */
+function kdInfo(a){
+  const t=todayStr(); const out={};
+  const g=DB.groups.find(x=>x.id===a.group);
+  if(a.membership&&a.membership.end&&g){
+    const end=a.membership.end; let n=0, fz=fzOf(a);
+    for(let i=0;i<=400;i++){ const ds=fbAddDays(t,i); if(ds>end) break; if(!groupOnDay(g,ds)||gCancelled(g,ds)) continue; if(fz&&ds>=fz.from&&ds<=fz.to) continue; n++; }
+    out.mem={end,months:a.membership.months,left:n,days:Math.round((parseYmd(end)-parseYmd(t))/864e5)};
+  }
+  const pk=athletePackages(a.id).map(p=>({p,left:pkgRemaining(p)})).filter(x=>x.left>0);
+  if(pk.length){ out.pk=pk.map(x=>{ const pl=(DB.privateLessons||[]).filter(l=>l.pkg===x.p.id&&(l.status==='Onaylandı'||l.status==='Onay bekliyor')&&l.date>=t).map(l=>l.date).sort(); return {hours:x.p.hours,left:x.left,used:x.p.hours-x.left,next:pl[0]||'',last:pl[pl.length-1]||''}; }); }
+  return out;
+}
+function kdHtml(a){
+  const i=kdInfo(a); let h='';
+  if(i.mem){ const m=i.mem; const col=m.days<0?'var(--red)':m.days<=14?'var(--amber,#b7791f)':'var(--green)';
+    h+=`<div style="padding:3px 0;"><b>Üyelik bitişi:</b> ${escHtml(fmtDate(m.end))} <span style="color:${col};font-weight:700;">${m.days<0?'(süresi '+(-m.days)+' gün önce doldu)':'('+m.days+' gün kaldı)'}</span> · <b>kalan ders:</b> ${m.left}${m.months?' <span style="color:var(--muted);">('+m.months+' aylık dönem)</span>':''}</div>`; }
+  (i.pk||[]).forEach(k=>{ h+=`<div style="padding:3px 0;"><b>Özel ders paketi:</b> ${k.hours} saatlik · kullanılan ${k.used} · <b>kalan ${k.left} ders</b>${k.next?' · sıradaki '+escHtml(fmtDate(k.next)):''}${k.last&&k.last!==k.next?' · planlı son '+escHtml(fmtDate(k.last)):''}</div>`; });
+  return h;
+}
+{ const _kd=crd2Section; crd2Section=function(a){ let h=_kd(a); try{ if((role==='admin'||role==='coach')&&a.status==='active'){ const k=kdHtml(a); if(k){ const box=`<div class="card" style="margin-top:10px;font-size:13px;"><div style="font-weight:800;margin-bottom:2px;">Üyelik / paket durumu</div>${k}</div>`; const j=h.indexOf('<div class="section-title">Telafi'); h=j>=0?h.slice(0,j)+box+h.slice(j):h+box; } } }catch(e){} return h; }; }
+
 /* ============ INIT ============ */
 boot();
 </script>
