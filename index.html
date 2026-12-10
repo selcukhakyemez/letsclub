@@ -12302,6 +12302,57 @@ function kdHtml(a){
 }
 { const _kd=crd2Section; crd2Section=function(a){ let h=_kd(a); try{ if((role==='admin'||role==='coach')&&a.status==='active'){ const k=kdHtml(a); if(k){ const box=`<div class="card" style="margin-top:10px;font-size:13px;"><div style="font-weight:800;margin-bottom:2px;">Üyelik / paket durumu</div>${k}</div>`; const j=h.indexOf('<div class="section-title">Telafi'); h=j>=0?h.slice(0,j)+box+h.slice(j):h+box; } } }catch(e){} return h; }; }
 
+/* ============ HAFTALIK ÖZET (pazartesi tek ekran) ============ */
+function wkFin(){ return role==='admin'&&(!window.__asst||(typeof asstFin==='function'&&asstFin())); }
+function wkAttRate(ids,from,to){ let tot=0,ok=0; const A=DB.attendanceLog||{}; Object.keys(A).forEach(k=>{ const d=k.split('|')[1]; if(!d||d<from||d>to) return; const m=A[k]||{}; Object.keys(m).forEach(id=>{ if(ids&&!ids[id]) return; tot++; if(ATT_OK.indexOf(m[id])>-1) ok++; }); }); return {tot,ok,rate:tot?Math.round(ok/tot*100):null}; }
+function wkData(){
+  const t=todayStr(), w0=fbAddDays(t,-6), p1=fbAddDays(t,-7), p0=fbAddDays(t,-13), fin=wkFin();
+  const vis=visibleAthletes(); const ids={}; vis.forEach(a=>ids[a.id]=1); const act=vis.filter(a=>a.status==='active');
+  const D={t,w0,fin};
+  D.newA=vis.filter(a=>a.joined&&a.joined>=w0&&a.joined<=t); D.left=vis.filter(a=>a.status==='passive'&&a.leave&&a.leave.date&&a.leave.date>=w0&&a.leave.date<=t);
+  D.att=wkAttRate(ids,w0,t); D.attPrev=wkAttRate(ids,p0,p1);
+  D.risk=act.map(a=>({a,r:aiRisk(a,fin)})).filter(x=>x.r.level==='Yüksek').sort((x,y)=>y.r.score-x.r.score);
+  D.lessons=(DB.privateLessons||[]).filter(l=>ids[l.athlete]&&l.status==='Onaylandı'&&l.date>=w0&&l.date<=t).length;
+  D.leads=(DB.leads||[]).filter(l=>String(l.createdAt||l.created||'').slice(0,10)>=w0).length;
+  D.ends=act.filter(a=>a.membership&&a.membership.end&&a.membership.end>=t&&a.membership.end<=fbAddDays(t,14)).map(a=>({a,end:a.membership.end})).sort((x,y)=>x.end.localeCompare(y.end));
+  D.pk=[];
+  (DB.plPackages||[]).forEach(pk=>{ const a=vis.find(x=>x.id===pk.athlete); if(!a||a.status!=='active') return; const left=pkgRemaining(pk); if(left>=1&&left<=2) D.pk.push({a,left}); });
+  D.todo=(DB.aiQueue||[]).filter(x=>x.status==='Onay bekliyor').length; D.reqs=role==='admin'&&!window.__asst?(DB.changeRequests||[]).filter(x=>/bekl/i.test(x.status||'')).length:0;
+  if(fin){ const P=(DB.payments||[]); const sum=l=>r2(l.reduce((s,p)=>s+(Number(p.amount)||0),0));
+    D.col=sum(P.filter(p=>p.status==='paid'&&p.paidDate>=w0&&p.paidDate<=t)); D.colPrev=sum(P.filter(p=>p.status==='paid'&&p.paidDate>=p0&&p.paidDate<=p1));
+    const od=P.filter(p=>p.status!=='paid'&&p.due&&p.due<t&&ids[p.athlete]); D.od=sum(od); D.odN=od.length;
+    D.soon=P.filter(p=>p.status!=='paid'&&p.due&&p.due>=t&&p.due<=fbAddDays(t,7)&&ids[p.athlete]).length; }
+  return D;
+}
+function aiViewWeek(){
+  if(role!=='admin') return '';
+  const D=wkData(); const nm=a=>`<span class="rowlink" style="cursor:pointer;" onclick="openAthlete('${a.id}')">${escHtml(a.name)}</span>`;
+  const df=(a,b)=>a==null||b==null?'':(a-b>=0?'+':'')+(a-b)+' puan';
+  const chg=[]; chg.push(`Yeni kayıt: <b>${D.newA.length}</b>${D.newA.length?' ('+D.newA.slice(0,5).map(nm).join(', ')+')':''}`);
+  chg.push(`Ayrılan: <b>${D.left.length}</b>${D.left.length?' ('+D.left.slice(0,5).map(nm).join(', ')+')':''}`);
+  chg.push(`Devam oranı: <b>${D.att.rate==null?'—':'%'+D.att.rate}</b>${D.attPrev.rate!=null&&D.att.rate!=null?' (geçen hafta %'+D.attPrev.rate+', '+df(D.att.rate,D.attPrev.rate)+')':''}`);
+  chg.push(`Yapılan özel ders: <b>${D.lessons}</b> · yeni aday: <b>${D.leads}</b>`);
+  if(D.fin) chg.push(`Tahsilat: <b>${money(D.col)}</b> (geçen hafta ${money(D.colPrev)})`);
+  const todo=[];
+  if(D.fin&&D.odN) todo.push(`Gecikmiş <b>${D.odN}</b> ödeme (${money(D.od)}) için velilerle görüşün.`);
+  if(D.fin&&D.soon) todo.push(`Önümüzdeki 7 günde vadesi gelen <b>${D.soon}</b> ödeme var.`);
+  if(D.ends.length) todo.push(`Üyeliği 14 gün içinde bitecek <b>${D.ends.length}</b> sporcu: ${D.ends.slice(0,6).map(x=>nm(x.a)+' ('+escHtml(fmtDate(x.end))+')').join(', ')}.`);
+  if(D.pk.length) todo.push(`Özel ders paketi bitmek üzere (1–2 ders kaldı): ${D.pk.slice(0,6).map(x=>nm(x.a)+' ('+x.left+')').join(', ')}.`);
+  if(D.risk.length) todo.push(`Yüksek riskli <b>${D.risk.length}</b> sporcuyu arayın.`);
+  if(D.todo) todo.push(`Onay bekleyen <b>${D.todo}</b> AI önerisi var (Onay Kutusu).`);
+  if(D.reqs) todo.push(`Onay bekleyen <b>${D.reqs}</b> yardımcı yönetici/talep işlemi var.`);
+  return `<div class="card"><div class="section-title" style="margin-top:0;">Haftalık özet · ${escHtml(fmtDate(D.w0))} – ${escHtml(fmtDate(D.t))}</div>
+   <div style="font-size:12.5px;color:var(--muted);">Son 7 gün, bir önceki 7 günle karşılaştırılır. Pazartesi günü tek ekranda bakmanız için hazırlanır.</div></div>
+  <div class="card" style="margin-top:16px;"><div class="section-title" style="margin-top:0;">Bu hafta ne değişti</div><ul class="ai-list">${chg.map(x=>`<li>${x}</li>`).join('')}</ul></div>
+  <div class="card" style="margin-top:16px;"><div class="section-title" style="margin-top:0;">Riskli sporcular</div>
+   ${D.risk.length?`<table><thead><tr><th>Sporcu</th><th>Neden</th></tr></thead><tbody>${D.risk.slice(0,8).map(x=>`<tr><td>${nm(x.a)}</td><td style="font-size:12.5px;">${escHtml((x.r.reasons||[]).slice(0,2).join(' · '))}</td></tr>`).join('')}</tbody></table>`:'<div class="empty">Yüksek riskli sporcu yok</div>'}</div>
+  <div class="card" style="margin-top:16px;"><div class="section-title" style="margin-top:0;">Bu hafta yapılacaklar</div>
+   ${todo.length?`<ul class="ai-list">${todo.map(x=>`<li>${x}</li>`).join('')}</ul>`:'<div class="empty">Bekleyen iş görünmüyor</div>'}</div>`;
+}
+{ const o=aiTabs; aiTabs=function(){ const L=o(); if(role==='admin'&&!L.some(x=>x[0]==='week')) L.splice(1,0,['week','Haftalık Özet']); return L; }; }
+{ const o=aiDraw; aiDraw=function(){ if(role==='admin'&&aiTab==='week'){ window.__aiActions={}; const b=$('#aiBody'); if(b){ b.innerHTML=aiViewWeek(); return; } } return o(); }; }
+{ const o=cNotifs; cNotifs=function(){ const L=o(); try{ if(role==='admin'&&!window.__asst&&new Date().getDay()===1&&Array.isArray(L)) L.unshift({ic:'📅',text:'Haftalık özet hazır (AI Asistan > Haftalık Özet)',to:'ai'}); }catch(e){} return L; }; }
+
 /* ============ INIT ============ */
 boot();
 </script>
