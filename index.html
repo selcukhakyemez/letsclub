@@ -12183,6 +12183,103 @@ function plPoolFromAth(){
 { const _pd=plEditDo; plEditDo=function(id){ const p=(DB.privateLessons||[]).find(x=>x.id===id); const before=p?(lessonPool(p)||''):''; const sel=document.getElementById('pe_pool'); const np=sel?sel.value:'';
     _pd(id); if(p&&np&&np!==before&&lessonPool(p)===np&&typeof plMsg==='string') plMsg=(plMsg||'')+' Havuz: '+np+'.'; }; }
 
+/* ============ AI v2: gerçek yoklama/ödeme verisiyle ayrılma riski + gelir & yenileme ============ */
+const AI_OK=['Katıldı','Geç geldi','Telafi'];
+function aiIdx(){
+  const log=DB.attendanceLog||{}; const key=Object.keys(log).length+'|'+todayStr();
+  if(window.__aiIdxKey===key&&window.__aiIdx) return window.__aiIdx;
+  const m={}; Object.keys(log).forEach(k=>{ const d=k.split('|')[1]; const rec=log[k]||{}; Object.keys(rec).forEach(id=>{ (m[id]=m[id]||[]).push({d,st:rec[id]}); }); });
+  Object.keys(m).forEach(id=>m[id].sort((x,y)=>y.d.localeCompare(x.d)));
+  window.__aiIdx=m; window.__aiIdxKey=key; return m;
+}
+function aiRate(list){ const ok=list.filter(x=>AI_OK.indexOf(x.st)>-1).length, miss=list.filter(x=>x.st==='Gelmedi').length; return {n:ok+miss,ok,miss,rate:(ok+miss)?ok/(ok+miss):1}; }
+function aiSignals(recs,asOf){
+  const w1=recs.filter(x=>x.d<=asOf&&x.d>fbAddDays(asOf,-28)), w0=recs.filter(x=>x.d<=fbAddDays(asOf,-28)&&x.d>fbAddDays(asOf,-56));
+  const r1=aiRate(w1), r0=aiRate(w0); const all=recs.filter(x=>x.d<=asOf);
+  let streak=0; for(const x of all){ if(x.st==='Gelmedi') streak++; else if(AI_OK.indexOf(x.st)>-1) break; }
+  const lastOk=all.find(x=>AI_OK.indexOf(x.st)>-1);
+  return {n1:r1.n,rate1:r1.rate,n0:r0.n,rate0:r0.rate,drop:r0.n>=3&&r1.n>=3?(r0.rate-r1.rate)*100:0,streak,sinceOk:lastOk?Math.round((parseYmd(asOf)-parseYmd(lastOk.d))/864e5):(all.length?999:0),has:r1.n>=3};
+}
+function aiLateInfo(id,asOf){
+  const P=(DB.payments||[]).filter(p=>p.athlete===id); const open=P.filter(p=>p.status!=='paid'&&p.due&&p.due<asOf);
+  const late=P.filter(p=>p.status==='paid'&&p.paidDate&&p.due&&p.due>=fbAddDays(asOf,-180)&&Math.round((parseYmd(p.paidDate)-parseYmd(p.due))/864e5)>10).length;
+  const oldest=open.reduce((m,p)=>(!m||p.due<m)?p.due:m,'');
+  return {open:open.length,sum:open.reduce((s,p)=>s+(Number(p.amount)||0),0),oldest,late};
+}
+{ const _old=aiRisk; aiRisk=function(a,withFinance){
+    const old=_old(a,withFinance); const recs=aiIdx()[a.id]||[]; const t=todayStr(); const s=aiSignals(recs,t);
+    if(!s.has) return old;
+    const reasons=[]; let score=Math.round((1-s.rate1)*50);
+    if(s.rate1<0.7) reasons.push(`Son 4 haftada devam oranı %${Math.round(s.rate1*100)} (${s.n1} dersin ${Math.round(s.rate1*s.n1)}'ine katıldı)`);
+    if(s.drop>=15){ score+=Math.min(20,Math.round(s.drop/2)); reasons.push(`Önceki 4 haftaya göre %${Math.round(s.drop)} puan düşüş`); }
+    if(s.streak>=3){ score+=20; reasons.push(`Üst üste ${s.streak} derse gelmedi`); } else if(s.streak===2){ score+=10; reasons.push('Üst üste 2 derse gelmedi'); }
+    if(s.sinceOk>=21&&s.sinceOk<999){ score+=15; reasons.push(`${s.sinceOk} gündür derse katılmadı`); } else if(s.sinceOk>=14&&s.sinceOk<999){ score+=10; reasons.push(`${s.sinceOk} gündür derse katılmadı`); }
+    const fz=(DB.freezes||[]).filter(f=>f.athlete===a.id&&f.to<t&&f.to>=fbAddDays(t,-45)).sort((x,y)=>y.to.localeCompare(x.to))[0];
+    if(fz&&!recs.some(x=>x.d>fz.to&&AI_OK.indexOf(x.st)>-1)){ score+=15; reasons.push(`Dondurma ${fmtDate(fz.to)} tarihinde bitti, sonrasında derse dönmedi`); }
+    if(withFinance){ const L=aiLateInfo(a.id,t);
+      if(L.open){ score+=10; if(L.open>=2||(L.oldest&&L.oldest<fbAddDays(t,-30))) score+=5; reasons.push(`${L.open} gecikmiş ödeme (${money(L.sum)})`+(L.oldest?`, en eski vade ${fmtDate(L.oldest)}`:'')); }
+      if(L.late>=2){ score+=5; reasons.push(`Son 6 ayda ${L.late} ödemesini 10 günden fazla geç yaptı`); } }
+    score=Math.max(0,Math.min(100,score)); const level=score>=40?'Yüksek':score>=20?'Orta':'Düşük';
+    return {score,level,reasons:reasons.length?reasons:old.reasons,detail:true}; }; }
+/* ayrılanlarda ayrılmadan önceki işaretler */
+function aiLeaverStats(){
+  const idx=aiIdx(); const L=(DB.athletes||[]).filter(a=>a.status==='passive'&&a.leave&&a.leave.date); const out={n:0,drop:0,streak:0,low:0,over:0,cats:{},total:L.length};
+  L.forEach(a=>{ const c=a.leave.category||'Belirtilmemiş'; out.cats[c]=(out.cats[c]||0)+1;
+    const s=aiSignals(idx[a.id]||[],a.leave.date); if(!s.has) return; out.n++;
+    if(s.drop>=15) out.drop++; if(s.streak>=3) out.streak++; if(s.rate1<0.7) out.low++;
+    const P=(DB.payments||[]).filter(p=>p.athlete===a.id&&p.due&&p.due<a.leave.date&&(p.status!=='paid'||(p.paidDate&&p.paidDate>a.leave.date))); if(P.length) out.over++; });
+  return out;
+}
+function aiLeaverHtml(){
+  const S=aiLeaverStats(); if(!S.total) return '';
+  const pct=x=>S.n?Math.round(x/S.n*100):0; const cats=Object.keys(S.cats).sort((a,b)=>S.cats[b]-S.cats[a]).map(k=>`${escHtml(k)}: ${S.cats[k]}`).join(' · ');
+  return `<div class="card" style="margin-bottom:14px;"><div class="section-title" style="margin-top:0;">Ayrılanlarda görülen işaretler</div>
+  <div style="font-size:13px;color:var(--muted);margin-bottom:6px;">Devam etmeyen ${S.total} sporcunun ayrılış sebepleri: ${cats||'—'}</div>
+  ${S.n?`<ul class="ai-list"><li>Ayrılmadan önceki 4 haftada devamı <b>%15 puan veya fazla düşenler</b>: %${pct(S.drop)} (${S.drop}/${S.n})</li><li><b>Üst üste 3 derse gelmeyenler</b>: %${pct(S.streak)} (${S.streak}/${S.n})</li><li>Devamı <b>%70'in altına inenler</b>: %${pct(S.low)} (${S.low}/${S.n})</li><li><b>Gecikmiş ödemesi olanlar</b>: %${pct(S.over)} (${S.over}/${S.n})</li></ul><div style="font-size:12px;color:var(--muted);">Bu oranlar yoklama kaydı olan ${S.n} ayrılan sporcudan hesaplandı. Aşağıdaki risk puanı aynı işaretlere göre ağırlıklandırılır.</div>`:'<div style="font-size:12.5px;color:var(--muted);">Ayrılanların yoklama geçmişi yetersiz olduğu için işaret oranı hesaplanamadı.</div>'}</div>`; }
+{ const o=aiViewRisk; aiViewRisk=function(){ return (role==='admin'?aiLeaverHtml():'')+o(); }; }
+/* gelir & yenileme */
+function aiFee(a){ const P=(DB.payments||[]).filter(p=>p.athlete===a.id&&/^Aidat/.test(p.type||'Aidat')&&Number(p.amount)>0).sort((x,y)=>String(y.due).localeCompare(String(x.due)));
+  if(P[0]) return Number(P[0].amount); const g=DB.groups.find(x=>x.id===a.group); return g?poolPrice(g.pool,'group'):0; }
+function aiMonthStats(key){ const P=(DB.payments||[]).filter(p=>String(p.due||'').slice(0,7)===key); const sum=l=>r2(l.reduce((s,p)=>s+(Number(p.amount)||0),0));
+  const exp=sum(P), col=sum(P.filter(p=>p.status==='paid')); return {exp,col,open:r2(exp-col),rate:exp?Math.round(col/exp*100):0}; }
+function aiPkgRenewals(){
+  const t=todayStr(); const out=[];
+  (DB.plPackages||[]).forEach(pk=>{ const a=DB.athletes.find(x=>x.id===pk.athlete); if(!a||a.status!=='active') return; let i; try{ i=pfInfo(pk); }catch(e){ return; }
+    if(i.left>3) return; const ls=(DB.privateLessons||[]).filter(l=>l.pkg===pk.id&&l.status==='Onaylandı').map(l=>l.date).sort();
+    const last=ls[ls.length-1]||''; if(i.left<=0&&(!last||last<fbAddDays(t,-45))) return;
+    const up=(DB.privateLessons||[]).filter(l=>l.athlete===a.id&&l.status==='Onaylandı'&&l.date>=t&&!l.pkg).length;
+    out.push({a,pk,left:i.left,last,debt:i.debt,price:i.price,unpk:up}); });
+  return out.sort((x,y)=>x.left-y.left);
+}
+function aiViewRev(){
+  if(role!=='admin') return '';
+  const t=todayStr(), cm=t.slice(0,7), pm=fbAddDays(cm+'-01',-1).slice(0,7); const M=aiMonthStats(cm), PM=aiMonthStats(pm);
+  const act=DB.athletes.filter(a=>a.status==='active'); const risk=act.map(a=>({a,r:aiRisk(a,true)}));
+  const hi=risk.filter(x=>x.r.level==='Yüksek'), mid=risk.filter(x=>x.r.level==='Orta'); const hiSum=hi.reduce((s,x)=>s+aiFee(x.a),0), midSum=mid.reduce((s,x)=>s+aiFee(x.a),0);
+  const from=fbAddDays(t,-90); const lost=DB.athletes.filter(a=>a.status==='passive'&&a.leave&&a.leave.date&&a.leave.date>=from); const lostSum=lost.reduce((s,a)=>s+aiFee(a),0);
+  const cats={}; lost.forEach(a=>{ const c=a.leave.category||'Belirtilmemiş'; cats[c]=cats[c]||{n:0,s:0}; cats[c].n++; cats[c].s+=aiFee(a); });
+  const od=(DB.payments||[]).filter(p=>p.status!=='paid'&&p.due&&p.due<t); const odSum=r2(od.reduce((s,p)=>s+(Number(p.amount)||0),0));
+  const bucket=(a,b)=>r2(od.filter(p=>{ const d=Math.round((parseYmd(t)-parseYmd(p.due))/864e5); return d>=a&&d<=b; }).reduce((s,p)=>s+(Number(p.amount)||0),0));
+  const byA={}; od.forEach(p=>{ const x=byA[p.athlete]=byA[p.athlete]||{sum:0,oldest:p.due,n:0}; x.sum+=Number(p.amount)||0; x.n++; if(p.due<x.oldest) x.oldest=p.due; });
+  const odList=Object.keys(byA).map(id=>({id,...byA[id]})).sort((x,y)=>y.sum-x.sum).slice(0,10);
+  const ren=aiPkgRenewals(); const diff=M.rate-PM.rate;
+  return `<div class="grid kpi">
+   <div class="card"><div class="label">Bu ay tahsilat oranı</div><div class="val">%${M.rate}</div><div style="font-size:12px;color:var(--muted);">${money(M.col)} / ${money(M.exp)} · geçen ay %${PM.rate} (${diff>=0?'+':''}${diff} puan)</div></div>
+   <div class="card"><div class="label">Gecikmiş alacak</div><div class="val">${money(odSum)}</div><div style="font-size:12px;color:var(--muted);">${od.length} ödeme</div></div>
+   <div class="card"><div class="label">Risk altındaki aylık gelir</div><div class="val">${money(hiSum)}</div><div style="font-size:12px;color:var(--muted);">${hi.length} yüksek riskli · orta riskli ${mid.length} (${money(midSum)})</div></div>
+   <div class="card"><div class="label">Son 90 gün kayıp gelir</div><div class="val">${money(lostSum)}</div><div style="font-size:12px;color:var(--muted);">${lost.length} sporcu ayrıldı (aylık tahmini)</div></div></div>
+  <div class="card" style="margin-top:16px;"><div class="section-title" style="margin-top:0;">Paket yenileme</div>
+   ${ren.length?`<table><thead><tr><th>Sporcu</th><th>Paket</th><th>Kalan</th><th>Son ders</th><th>Durum</th><th></th></tr></thead><tbody>${ren.map(x=>`<tr><td class="rowlink" style="cursor:pointer;" onclick="openAthlete('${x.a.id}')">${escHtml(x.a.name)}</td><td>${escHtml(x.pk.pool)} · ${x.pk.hours} saat</td><td><b>${x.left}</b></td><td>${x.last?fmtDate(x.last):'—'}</td><td style="font-size:12.5px;">${x.left<=0?'<span class="badge red">Bitti</span>':'<span class="badge amber">Bitmek üzere</span>'}${x.debt>0?' · borç '+money(x.debt):''}${x.unpk?' · '+x.unpk+' paketsiz ders':''}</td><td>${aiActionBtn({type:'Veli mesajı taslağı',title:`${x.a.name}: özel ders paketi yenileme hatırlatması (taslak)`,athlete:x.a.id,detail:`${x.pk.pool} paketinde ${x.left} ders kaldı. Yeni paket için bilgilendirme.${x.debt>0?' Kalan paket borcu '+money(x.debt)+'.':''}`})}</td></tr>`).join('')}</tbody></table>`:'<div class="empty">Yenileme bekleyen paket yok</div>'}</div>
+  <div class="card" style="margin-top:16px;"><div class="section-title" style="margin-top:0;">Gecikmiş alacaklar</div>
+   <div style="font-size:13px;color:var(--muted);margin-bottom:8px;">0–7 gün: <b>${money(bucket(1,7))}</b> · 8–30 gün: <b>${money(bucket(8,30))}</b> · 30 günden eski: <b style="color:var(--red);">${money(bucket(31,99999))}</b></div>
+   ${odList.length?`<table><thead><tr><th>Sporcu</th><th class="n">Tutar</th><th>En eski vade</th><th></th></tr></thead><tbody>${odList.map(x=>`<tr><td class="rowlink" style="cursor:pointer;" onclick="openAthlete('${x.id}')">${escHtml(athleteName(x.id))}</td><td class="n">${money(x.sum)} (${x.n})</td><td>${fmtDate(x.oldest)} · ${Math.round((parseYmd(t)-parseYmd(x.oldest))/864e5)} gün</td><td>${aiActionBtn({type:'Veli mesajı taslağı',title:`${athleteName(x.id)}: ödeme hatırlatma (taslak)`,athlete:x.id,detail:`${x.n} gecikmiş ödeme, toplam ${money(x.sum)}. Nazik hatırlatma.`})}</td></tr>`).join('')}</tbody></table>`:'<div class="empty">Gecikmiş alacak yok</div>'}</div>
+  <div class="card" style="margin-top:16px;"><div class="section-title" style="margin-top:0;">Kayıp gelir (son 90 gün)</div>
+   ${lost.length?`<ul class="ai-list">${Object.keys(cats).sort((a,b)=>cats[b].s-cats[a].s).map(k=>`<li><b>${escHtml(k)}</b>: ${cats[k].n} sporcu · aylık ~${money(cats[k].s)}</li>`).join('')}</ul><div style="font-size:12px;color:var(--muted);">Aylık gelir, sporcunun son aidat tutarından (yoksa havuz fiyatından) tahmin edilir.</div>`:'<div class="empty">Son 90 günde ayrılan yok</div>'}</div>`;
+}
+{ const o=aiTabs; aiTabs=function(){ const t=o(); if(role==='admin'&&!t.some(x=>x[0]==='rev')){ const i=t.findIndex(x=>x[0]==='queue'); t.splice(i<0?t.length:i,0,['rev','Gelir & Yenileme']); } return t; }; }
+{ const o=aiDraw; aiDraw=function(){ if(aiTab==='rev'&&role==='admin'){ window.__aiActions={}; const b=$('#aiBody'); if(b) b.innerHTML=aiViewRev(); return; } return o.apply(this,arguments); }; }
+{ const o=aiClubSummary; aiClubSummary=function(){ const s=o.apply(this,arguments); try{ if(role==='admin'){ const act=DB.athletes.filter(a=>a.status==='active'); const hi=act.filter(a=>aiRisk(a,true).level==='Yüksek'); const sum=hi.reduce((x,a)=>x+aiFee(a),0); if(hi.length&&sum) s.bullets.push(`Yüksek riskli sporcuların aylık geliri yaklaşık ${money(sum)}.`); const ren=aiPkgRenewals().length; if(ren) s.bullets.push(`${ren} özel ders paketi bitmek üzere veya bitti (Gelir & Yenileme sekmesi).`); } }catch(e){ console.error(e); } return s; }; }
+
 /* ============ INIT ============ */
 boot();
 </script>
