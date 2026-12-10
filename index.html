@@ -12424,7 +12424,7 @@ function cirHtml(){
    <div class="card"><div class="label">Tahsilat − gider</div><div class="val">${money(r2(S.sum-S.exp))}</div></div>
    ${m==='day'?'':`<div class="card"><div class="label">Vadesi gelen</div><div class="val">${money(S.dueSum)}</div><div style="font-size:12px;color:var(--muted);">tahsil edilen ${money(S.duePaid)}</div></div>`}</div></div>
   ${cirAiHtml(m,o)}
-  ${rows?`<div class="card" style="margin-top:16px;padding:0;overflow-x:auto;"><table><thead><tr><th>${m==='year'?'Ay (ayrıntı için tıklayın)':'Gün (ayrıntı için tıklayın)'}</th><th class="n">Tahsilat</th></tr></thead><tbody>${rows}</tbody></table></div>`:''}
+  ${rows?`<div class="card" style="margin-top:16px;padding:0;overflow-x:auto;"><table><thead><tr><th>${m==='year'?'Ay (ayrıntı için tıklayın)':'Gün (ayrıntı için tıklayın)'}</th><th class="n">Tahsilat</th></tr></thead><tbody>${rows}</tbody><tfoot><tr style="font-weight:800;background:var(--bg);"><td>Toplam (${S.n} ödeme)</td><td class="n">${money(S.sum)}</td></tr></tfoot></table></div>`:''}
   <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:16px;">${tbl('Havuza göre',S.pool)}${tbl('Ödeme yöntemine göre',S.meth)}${tbl('Gelir türüne göre',S.typ)}</div>`;
 }
 function cirOffFor(mode,ds){ const t=todayStr(), a=parseYmd(t), b=parseYmd(ds);
