@@ -629,7 +629,7 @@ function render(){
   const fns={dashboard:renderDashboard,athletes:renderAthletes,parents:renderParents,groups:renderGroups,
     schedule:renderSchedule,trainplan:renderTrainPlan,weekly:renderWeekly,makeups:renderMakeups,times:renderTimes,levels:renderLevels,attendance:renderAttendance,development:renderDevelopment,competitions:renderCompetitions,
     crm:renderCRM,coaches:renderCoaches,payments:renderPayments,announcements:renderAnnouncements,tickets:renderTickets,
-    absences:(c=>renderAbsences(c)),reports:renderReports,settings:renderSettings,ai:renderAI,approvals:renderApprovals,insights:renderInsights,rentals:renderRentals,extpk:(c=>renderExtPk(c)),plsum:(c=>renderPlSummary(c)),expiring:(c=>renderExpiring(c)),agecats:(c=>renderAgeCats(c)),branchrep:(c=>renderBranchRep(c)),home:(c=>renderHome(c)),race:(c=>renderRace(c)),pen:(c=>renderPen(c)),asstreqs:(c=>renderAsstReqs(c)),plnopkg:(c=>renderPlNoPkg(c)),plfin:(c=>renderPlFin(c)),yearly:(c=>renderYearly(c)),myyear:(c=>renderMyYear(c)),guide:(c=>renderGuide(c)),effscore:(c=>renderEffScore(c)),revenue:(c=>renderRevenue(c)),plcancels:(c=>renderPlCancels(c)),daychanges:(c=>renderDayChanges(c)),summary:(c=>renderDashboard(c)),hub_sporcular:(c=>renderHub(c,'sporcular')),hub_dersler:(c=>renderHub(c,'dersler')),hub_gelisim:(c=>renderHub(c,'gelisim')),hub_antrenorler:(c=>renderHub(c,'antrenorler')),hub_finans:(c=>renderHub(c,'finans')),hub_iletisim:(c=>renderHub(c,'iletisim')),hub_onaylar:(c=>renderHub(c,'onaylar')),hub_sistem:(c=>renderHub(c,'sistem')),hub_eglence:(c=>renderHub(c,'eglence')),asstmode:(c=>renderAsstMode(c)),finance:renderFinance,poolreport:renderPoolReport,dailylessons:renderDailyLessons,monthlylessons:renderMonthlyLessons,ratings:renderRatings,myratings:renderMyRatings,rate:renderRate,messages:renderMessages,surveys:renderSurveys,leaves:renderLeaves,discounts:renderDiscounts,devreport:renderDevReport,audit:renderAudit,payroll:renderPayroll,atthist:renderAttHistory,newitems:renderNewItems,privlesson:renderPrivLessons};
+    absences:(c=>renderAbsences(c)),reports:renderReports,settings:renderSettings,ai:renderAI,approvals:renderApprovals,insights:renderInsights,rentals:renderRentals,extpk:(c=>renderExtPk(c)),plsum:(c=>renderPlSummary(c)),expiring:(c=>renderExpiring(c)),agecats:(c=>renderAgeCats(c)),branchrep:(c=>renderBranchRep(c)),home:(c=>renderHome(c)),race:(c=>renderRace(c)),pen:(c=>renderPen(c)),asstreqs:(c=>renderAsstReqs(c)),plnopkg:(c=>renderPlNoPkg(c)),plfin:(c=>renderPlFin(c)),yearly:(c=>renderYearly(c)),myyear:(c=>renderMyYear(c)),guide:(c=>renderGuide(c)),effscore:(c=>renderEffScore(c)),pricing:(c=>renderFinance(c)),revenue:(c=>renderRevenue(c)),plcancels:(c=>renderPlCancels(c)),daychanges:(c=>renderDayChanges(c)),summary:(c=>renderDashboard(c)),hub_sporcular:(c=>renderHub(c,'sporcular')),hub_dersler:(c=>renderHub(c,'dersler')),hub_gelisim:(c=>renderHub(c,'gelisim')),hub_antrenorler:(c=>renderHub(c,'antrenorler')),hub_finans:(c=>renderHub(c,'finans')),hub_iletisim:(c=>renderHub(c,'iletisim')),hub_onaylar:(c=>renderHub(c,'onaylar')),hub_sistem:(c=>renderHub(c,'sistem')),hub_eglence:(c=>renderHub(c,'eglence')),asstmode:(c=>renderAsstMode(c)),finance:renderFinance,poolreport:renderPoolReport,dailylessons:renderDailyLessons,monthlylessons:renderMonthlyLessons,ratings:renderRatings,myratings:renderMyRatings,rate:renderRate,messages:renderMessages,surveys:renderSurveys,leaves:renderLeaves,discounts:renderDiscounts,devreport:renderDevReport,audit:renderAudit,payroll:renderPayroll,atthist:renderAttHistory,newitems:renderNewItems,privlesson:renderPrivLessons};
   c.innerHTML='';
   (fns[route]||renderDashboard)(c);
 }
@@ -2629,8 +2629,8 @@ function payAuto(){
   const v=id=>document.getElementById(id); const amt=v('py_amt'); if(!amt) return;
   let pool=v('py_pool').value; if(pool==='__auto') pool=derivePayPool(v('py_ath').value,window.__payEdit?((DB.payments.find(x=>x.id===window.__payEdit)||{}).pkg):null);
   const hint=v('py_hint'); const ty=v('py_type').value; const rm=RENEW_MONTHS[ty]; const m=rm||1; const isG=(ty==='Aidat'||!!rm);
-  const pr=(pool&&isG)?termPrice(pool,m):0;
-  if(hint) hint.textContent=isG&&pool?(pr?pool+' havuzu '+(m>1?m+' aylık üyelik fiyatı: ':'grup dersi aylık aidatı: ')+money(pr):pool+' için '+(m>1?m+' aylık':'grup dersi')+' fiyatı girilmemiş (Finans > Havuz Fiyatları).'):'';
+  const pr=(pool&&isG)?termPriceT(pool,m,athIsTeam(v('py_ath').value)):0;
+  if(hint) hint.textContent=isG&&pool?(pr?pool+' havuzu '+(m>1?m+' aylık üyelik fiyatı: ':'grup dersi aylık aidatı: ')+money(pr):pool+' için '+(m>1?m+' aylık':'grup dersi')+' fiyatı girilmemiş (Fiyatlar & Ücretler > Havuz Fiyatları).'):'';
   if(!isG||!pr){ if(amt.dataset.auto==='1'){amt.value='';amt.dataset.auto='';} return; }
   if(amt.value===''||amt.dataset.auto==='1'){ amt.value=pr; amt.dataset.auto='1'; }
 }
@@ -6704,7 +6704,7 @@ function cAthPkgSection(){
   const sizeSel=`<select id="af_pksize" ${isAdmin?'onchange="cAthPkgCat()"':''}><option value="1">Bireysel</option><option value="2">İkili</option><option value="3">Üçlü</option></select>`;
   const hoursField=isAdmin?`<select id="af_pkh"><option value="">Paket tanımlama</option></select>`:`<input id="af_pkh" type="number" min="1" max="200" placeholder="Boş = paket yok">`;
   return `<details id="af_pkgbox" style="margin:12px 0;" ${isAdmin?'ontoggle="cAthPkgCat()"':''}><summary style="cursor:pointer;font-weight:600;">Özel ders paketi tanımla (isteğe bağlı)</summary>
-   <div style="font-size:12.5px;color:var(--muted);margin:6px 0 8px;">${isAdmin?'Paket fiyatı Finans > Havuz Fiyatları’ndaki listeden gelir.':'Kaç saatlik paket aldığını seçin. Fiyatı ve ödemeyi yönetici belirler; ders hakkı hemen kullanılabilir.'}</div>
+   <div style="font-size:12.5px;color:var(--muted);margin:6px 0 8px;">${isAdmin?'Paket fiyatı Fiyatlar & Ücretler > Havuz Fiyatları’ndaki listeden gelir.':'Kaç saatlik paket aldığını seçin. Fiyatı ve ödemeyi yönetici belirler; ders hakkı hemen kullanılabilir.'}</div>
    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;">
     <div class="field" style="margin:0;"><label for="af_pkpool">Havuz</label><select id="af_pkpool" ${isAdmin?'onchange="cAthPkgCat()"':''}>${pools}</select></div>
     <div class="field" style="margin:0;"><label for="af_pksize">Ders türü</label>${sizeSel}</div>
@@ -6739,7 +6739,7 @@ function cAthPkgApply(athId){
 function cPkgPrice(id){
   if(role!=='admin') return; const pk=(DB.plPackages||[]).find(x=>x.id===id); if(!pk||!pk.pricePending) return;
   const price=pkgPriceFor(pk.pool,pk.hours,pk.size||1);
-  if(!okAmt(price)){ alert(`${pk.pool} havuzu için ${pk.hours} saatlik ${(PL_SIZE_LABEL[pk.size||1]||'').toLowerCase()} paket fiyatı tanımlı değil. Önce Finans > Havuz Fiyatları’ndan ekleyin.`); return; }
+  if(!okAmt(price)){ alert(`${pk.pool} havuzu için ${pk.hours} saatlik ${(PL_SIZE_LABEL[pk.size||1]||'').toLowerCase()} paket fiyatı tanımlı değil. Önce Fiyatlar & Ücretler > Havuz Fiyatları’ndan ekleyin.`); return; }
   const withPay=confirm(`${athleteName(pk.athlete)} — ${pk.hours} saatlik paket: ${money(price)}\n\nÖdeme kaydı da oluşturulsun mu? (Tamam = evet)`);
   pk.price=price; delete pk.pricePending; pk.review='done';
   if(withPay) DB.payments.push({id:'pay'+Date.now()+Math.floor(Math.random()*1000),athlete:pk.athlete,amount:price,due:todayStr(),status:'pending',type:'Özel ders paketi'+((pk.size||1)>1?' ('+PL_SIZE_LABEL[pk.size]+')':''),method:'-',paidDate:'',pkg:pk.id,pool:pk.pool});
@@ -6846,7 +6846,11 @@ document.addEventListener('click',function(e){
 /* ============ C17: Dönemlik grup üyeliği (3/6/10 aylık) + ikili/üçlü saat ücreti + 6/8/10/20 ders paket seçenekleri ============ */
 const TERM_MONTHS=[3,6,10];
 function addMonthsYmd(ds,n){ const d=parseYmd(ds); const day=d.getDate(); d.setDate(1); d.setMonth(d.getMonth()+n); const last=new Date(d.getFullYear(),d.getMonth()+1,0).getDate(); d.setDate(Math.min(day,last)); return ymd(d); }
-function termPrice(pool,m){ m=Number(m); if(m===1) return poolPrice(pool,'group'); return Number((((DB.poolPrices||{})[pool]||{}).terms||{})[m])||0; }
+function termPrice(pool,m,team){ m=Number(m); const P=(DB.poolPrices||{})[pool]||{};
+  if(team){ if(m===1) return Number(P.team)||Number(P.group)||0; const tt=Number((P.tterms||{})[m]); if(tt>0) return tt; if(Number(P.team)>0) return r2(Number(P.team)*m); }
+  if(m===1) return poolPrice(pool,'group'); return Number((P.terms||{})[m])||0; }
+function termPriceT(pool,m,team){ return termPrice(pool,m,'',team); }
+function athIsTeam(id){ const a=DB.athletes.find(x=>x.id===id); const g=a&&DB.groups.find(x=>x.id===a.group); return !!g&&gIsTeam(g); }
 function saveTermPrices(pool,vals){
   if(role!=='admin') return {ok:false,errors:['Yalnızca yönetici fiyat girebilir.']};
   if(!poolExists(pool)) return {ok:false,errors:['Havuz bulunamadı.']};
@@ -6866,7 +6870,7 @@ function savePoolHourly(pool,size,val){
 /* ikili/üçlü: katalog yoksa saat ücretinden 6/8/10/20 ders paketi türetilir; saat ücreti de yoksa seçenekler yine görünür (fiyatsız) */
 { const _pp2=poolPackages; poolPackages=function(pool,size){ size=Number(size)||1; const L=_pp2(pool,size); if(size===1||L.length) return L;
     const r=poolPrice(pool,'private'+size); return r>0?PKG_SIZES.map(h=>({hours:h,price:r2(h*r),auto:true})):[]; }; }
-/* ---- Finans > Havuz Fiyatları: dönemlik üyelik + ikili/üçlü saat ücreti ---- */
+/* ---- Fiyatlar & Ücretler > Havuz Fiyatları: dönemlik üyelik + ikili/üçlü saat ücreti ---- */
 function ptSave(pi){ const pl=DB.pools[pi]; if(!pl) return; const v={}; TERM_MONTHS.forEach(m=>{ v[m]=(document.getElementById(`pt_${pi}_${m}`)||{}).value; });
   const r=saveTermPrices(pl.name,v); const el=document.getElementById('pt_res'); if(r.ok){ finMsg=pl.name+' dönemlik üyelik fiyatları kaydedildi.'; renderFinance($('#content')); } else if(el){ el.style.color='var(--red)'; el.textContent=r.errors.join(' '); } }
 function phSave(pi,size){ const pl=DB.pools[pi]; if(!pl) return; const r=savePoolHourly(pl.name,size,(document.getElementById(`ph_${pi}_${size}`)||{}).value); const el=document.getElementById('pt_res'); if(r.ok){ finMsg=pl.name+' '+PL_SIZE_LABEL[size].toLowerCase()+' saat ücreti kaydedildi.'; renderFinance($('#content')); } else if(el){ el.style.color='var(--red)'; el.textContent=r.errors.join(' '); } }
@@ -6900,8 +6904,8 @@ function cAthTermHint(){
   if(pay&&!pay.dataset.touched){ pay.checked=m>1; pay.onchange=()=>{ pay.dataset.touched='1'; }; }
   if(!h) return;
   if(m===1){ h.textContent='Aylık üyelik: ödeme, her ay Ödemeler bölümünden alınır.'; return; }
-  if(role==='admin'&&grp){ const pr=termPrice(grp.pool,m); const end=addMonthsYmd((document.getElementById('af_joined')||{}).value||todayStr(),m);
-    h.textContent=pr>0?`${grp.pool} havuzu ${m} aylık fiyatı: ${money(pr)} · bitiş: ${fmtDate(end)}`:`${grp.pool} havuzu için ${m} aylık fiyat girilmemiş (Finans > Havuz Fiyatları). Kayıt yine yapılır, ücreti sonra işlersiniz.`; }
+  if(role==='admin'&&grp){ const pr=termPriceT(grp.pool,m,gIsTeam(grp)); const end=addMonthsYmd((document.getElementById('af_joined')||{}).value||todayStr(),m);
+    h.textContent=pr>0?`${grp.pool} havuzu ${m} aylık fiyatı: ${money(pr)} · bitiş: ${fmtDate(end)}`:`${grp.pool} havuzu için ${m} aylık fiyat girilmemiş (Fiyatlar & Ücretler > Havuz Fiyatları). Kayıt yine yapılır, ücreti sonra işlersiniz.`; }
   else h.textContent=`${m} aylık üyelik seçildi. Ücreti yönetici belirleyecek.`;
 }
 { const _af3=afToggle; afToggle=function(){ _af3(); cAthTermHint(); }; }
@@ -6910,7 +6914,7 @@ function cAthTermApply(athId){
   const t=document.getElementById('af_term'); const m=t?Number(t.value)||1:1; if(m<2) return '';
   const a=DB.athletes.find(x=>x.id===athId); const g=a&&DB.groups.find(x=>x.id===a.group); if(!a||!g) return '';
   const start=a.joined||todayStr(); a.membership={months:m,start,end:addMonthsYmd(start,m),pool:g.pool};
-  if(role==='admin'){ const pr=termPrice(g.pool,m);
+  if(role==='admin'){ const pr=termPriceT(g.pool,m,gIsTeam(g));
     if(pr>0){ if((document.getElementById('af_termpay')||{}).checked) cMemPay(a,m,g.pool,start,pr); else a.membership.unpaid=true; save(); return `${m} aylık üyelik tanımlandı (${money(pr)})${(document.getElementById('af_termpay')||{}).checked?', ödeme kaydı oluşturuldu.':'.'}`; }
     a.membership.pending=true; save(); return `${m} aylık üyelik kaydedildi ama ${g.pool} için ${m} aylık fiyat girilmemiş. Fiyatı girince sporcu ekranından işleyebilirsiniz.`; }
   a.membership.pending=true; save(); return `${m} aylık üyelik seçildi (ücreti yönetici belirleyecek).`;
@@ -6920,8 +6924,8 @@ function cAthTermApply(athId){
 /* ---- Yönetici: fiyat bekleyen üyeliği işle ---- */
 function cMemPrice(id){
   if(role!=='admin') return; const a=DB.athletes.find(x=>x.id===id); if(!a||!a.membership||!a.membership.pending) return;
-  const m=a.membership, pr=termPrice(m.pool,m.months);
-  if(!okAmt(pr)){ alert(`${m.pool} havuzu için ${m.months} aylık fiyat tanımlı değil. Önce Finans > Havuz Fiyatları’ndan ekleyin.`); return; }
+  const m=a.membership, pr=termPriceT(m.pool,m.months,athIsTeam(a.id));
+  if(!okAmt(pr)){ alert(`${m.pool} havuzu için ${m.months} aylık fiyat tanımlı değil. Önce Fiyatlar & Ücretler > Havuz Fiyatları’ndan ekleyin.`); return; }
   if(confirm(`${a.name} — ${m.months} aylık üyelik: ${money(pr)}\\n\\nÖdeme kaydı oluşturulsun mu? (Tamam = evet)`)) cMemPay(a,m.months,m.pool,m.start,pr); else m.unpaid=true;
   delete m.pending; if(a.review==='pending') a.review='done'; save(); render();
 }
@@ -6940,7 +6944,7 @@ function cAthPkgSection(){
   const sizes='<option value="1">Bireysel</option><option value="2">İkili</option><option value="3">Üçlü</option>';
   const opts=PKG_SIZES.map(h=>`<option value="${h}">${h} ders</option>`).join('');
   return `<details id="af_pkgbox" style="margin:12px 0;" ${isAdmin?'ontoggle="cAthPkgCat()"':''}><summary style="cursor:pointer;font-weight:600;">Özel ders paketi tanımla (isteğe bağlı)</summary>
-   <div style="font-size:12.5px;color:var(--muted);margin:6px 0 8px;">${isAdmin?'Paket fiyatı Finans > Havuz Fiyatları’ndan gelir (paket listesi veya ikili/üçlü saat ücreti).':'Kaç derslik paket aldığını seçin. Fiyatı ve ödemeyi yönetici belirler; ders hakkı hemen kullanılabilir.'}</div>
+   <div style="font-size:12.5px;color:var(--muted);margin:6px 0 8px;">${isAdmin?'Paket fiyatı Fiyatlar & Ücretler > Havuz Fiyatları’ndan gelir (paket listesi veya ikili/üçlü saat ücreti).':'Kaç derslik paket aldığını seçin. Fiyatı ve ödemeyi yönetici belirler; ders hakkı hemen kullanılabilir.'}</div>
    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;">
     <div class="field" style="margin:0;"><label for="af_pkpool">Havuz</label><select id="af_pkpool" onchange="cAthPkgCat()">${pools}</select></div>
     <div class="field" style="margin:0;"><label for="af_pksize">Ders türü</label><select id="af_pksize" onchange="cAthPkgCat()">${sizes}</select></div>
@@ -8774,7 +8778,7 @@ function ptnRender(){
     if(partners.length!==size-1||partners.some(x=>!x)) return {ok:false,errors:[PL_SIZE_LABEL[size]+' ders için diğer '+(size-1)+' sporcuyu da seçin. Paket her sporcuya ayrı tanımlanır.']};
     const ids=[athId].concat(partners); if(new Set(ids).size!==ids.length) return {ok:false,errors:['Aynı sporcu birden fazla seçilmiş.']};
     if(ids.some(id=>{ const a=DB.athletes.find(x=>x.id===id); return !a||a.status!=='active'; })) return {ok:false,errors:['Paket yalnızca aktif sporculara tanımlanır.']};
-    const h=Number(hours), total=pkgPriceFor(pool,h,size); if(!okAmt(total)) return {ok:false,errors:[(pool||'Havuz')+' için '+h+' saatlik '+PL_SIZE_LABEL[size].toLowerCase()+' paket tanımlı değil. Finans > Havuz Fiyatları bölümünden ekleyin.']};
+    const h=Number(hours), total=pkgPriceFor(pool,h,size); if(!okAmt(total)) return {ok:false,errors:[(pool||'Havuz')+' için '+h+' saatlik '+PL_SIZE_LABEL[size].toLowerCase()+' paket tanımlı değil. Fiyatlar & Ücretler > Havuz Fiyatları bölümünden ekleyin.']};
     const share=r2(total/size); const out=[]; window.__ptnBusy=true;
     try{ for(const id of ids){ const r=_sp(id,hours,withPayment,pool,size); if(!r.ok) return {ok:false,errors:r.errors,partial:out.length}; out.push(r);
         const pk=DB.plPackages.find(x=>x.id===r.id); if(pk){ pk.price=share; pk.together=ids.filter(x=>x!==id); DB.payments.filter(p=>p.pkg===pk.id).forEach(p=>{ p.amount=share; }); } } }
@@ -9762,7 +9766,7 @@ function acAuto(a){ const n=athAgeYears(a); if(n==null) return null; const l=acL
 function athAgeCat(a){ return (a&&a.ageCat&&acById(a.ageCat))||acAuto(a); }
 function payBranch(p){ if(p&&p.branch) return p.branch; const a=DB.athletes.find(x=>x.id===(p&&p.athlete)); const b=athBranches(a); return (b.length===1&&b[0]==='Sutopu')?'Sutopu':'Yüzme'; }
 /* --- fiyat: Sutopu aidatı ayrı --- */
-{ const _tp=termPrice; termPrice=function(pool,m,branch){ branch=branch||window.__termBranch||''; if(branch==='Sutopu'){ m=Number(m); const P=(DB.poolPrices||{})[pool]||{}; return m===1?(Number(P.groupSut)||0):(Number((P.termsSut||{})[m])||0); } return _tp(pool,m); }; }
+{ const _tp=termPrice; termPrice=function(pool,m,branch,team){ branch=branch||window.__termBranch||''; if(branch==='Sutopu'){ m=Number(m); const P=(DB.poolPrices||{})[pool]||{}; return m===1?(Number(P.groupSut)||0):(Number((P.termsSut||{})[m])||0); } return _tp(pool,m,team); }; }
 function cWithBranch(br,fn){ const o=window.__termBranch; window.__termBranch=br||''; try{ return fn(); } finally{ window.__termBranch=o; } }
 { const o=payAuto; payAuto=function(){ const e=document.getElementById('py_br'); return cWithBranch(e?e.value:'',()=>o.apply(this,arguments)); }; }
 { const o=cAthTermHint; cAthTermHint=function(){ const g=document.getElementById('af_group'); const grp=g&&DB.groups.find(x=>x.id===g.value); return cWithBranch(grp&&grp.branch,()=>o.apply(this,arguments)); }; }
@@ -9887,7 +9891,7 @@ function brBulkDo(mode,b){
     if(bs.length) a.branches=bs; else delete a.branches; if(bs.indexOf('Sutopu')<0) delete a.ageCat; });
   save(); closeDrawer(); render();
 }
-/* --- Finans > Havuz Fiyatları: Sutopu aidatı --- */
+/* --- Fiyatlar & Ücretler > Havuz Fiyatları: Sutopu aidatı --- */
 { const o=renderFinance; renderFinance=function(c){ o.apply(this,arguments); try{ if(role!=='admin'||finTab!=='prices'||window.__asst) return; const inp='padding:6px 8px;border:1px solid var(--line);border-radius:8px;width:110px;';
     c.insertAdjacentHTML('beforeend',`<div class="card" style="margin-top:16px;"><b>Sutopu aidat fiyatları (₺)</b>
      <div style="font-size:12.5px;color:var(--muted);margin:4px 0 10px;">Sutopu grubundaki sporcular için aylık aidat ve dönemlik üyelik toplam fiyatı. Boş bırakılan fiyat “girilmemiş” sayılır; aidat tutarı otomatik gelmez, elle girebilirsiniz.</div>
@@ -11953,7 +11957,7 @@ function athReactivate(id,o){
     if(n>=ng.capacity) return {ok:false,errors:['"'+ng.name+'" grubu dolu ('+n+'/'+ng.capacity+'). Başka bir grup seçin.']}; }
   let amount=0, doPay=false;
   if(ng&&(o.pay===true||o.pay==='ask')){
-    let def=poolPrice(ng.pool,'group');
+    let def=termPriceT(ng.pool,1,gIsTeam(ng));
     if(o.pay==='ask'){ doPay=confirm(a.name+' aktife alınıyor ('+ng.name+').\n\nÖdeme kaydı oluşturulsun mu? (Tamam = evet)'); amount=def; }
     else { doPay=true; amount=Number(String(o.amount||'').replace(',','.')); }
     if(doPay&&!(amount>0)){ if(o.pay==='ask') doPay=false; else return {ok:false,errors:['Ödeme tutarını girin.']}; } }
@@ -11969,7 +11973,7 @@ function crdAktif(id){
   const e=document.getElementById('ak_msg'); if(e){ e.style.color=r.ok?'var(--green)':'var(--red)'; e.textContent=r.ok?'Sporcu aktife alındı.'+(r.paid?' Ödeme kaydı oluşturuldu.':''):r.errors.join(' '); }
   if(r.ok) setTimeout(()=>openAthlete(id),700);
 }
-function crdAkPrice(){ const g=DB.groups.find(x=>x.id===(document.getElementById('ak_grp')||{}).value), e=document.getElementById('ak_amt'); if(g&&e) e.value=poolPrice(g.pool,'group')||''; }
+function crdAkPrice(){ const g=DB.groups.find(x=>x.id===(document.getElementById('ak_grp')||{}).value), e=document.getElementById('ak_amt'); if(g&&e) e.value=termPriceT(g.pool,1,gIsTeam(g))||''; }
 { const _cs2=crdSection; crdSection=function(a){
     let h=_cs2(a);
     if(role==='admin'&&(!window.__asst||asstHas('cardReq'))&&a.status==='passive'){
@@ -11981,7 +11985,7 @@ function crdAkPrice(){ const g=DB.groups.find(x=>x.id===(document.getElementById
       ${real?`<div class="field"><label for="ak_grp">Grup</label><select id="ak_grp" onchange="crdAkPrice()">${DB.groups.map(g=>`<option value="${g.id}" ${g.id===def?'selected':''}>${escHtml(g.name)} (${cnt(g)}/${g.capacity})</option>`).join('')}</select></div>`:''}
       <div class="field"><label for="ak_date">Başlangıç tarihi</label><input type="date" id="ak_date" max="${t}" ${ld?`min="${escHtml(ld)}"`:''} value="${t}"></div></div>
       ${real?`<label style="display:flex;gap:8px;align-items:center;font-size:14px;margin:4px 0;"><input type="checkbox" id="ak_pay" checked> Ödeme kaydı oluştur (bekliyor)</label>
-      <div class="field"><label for="ak_amt">Tutar (₺)</label><input id="ak_amt" inputmode="decimal" value="${poolPrice((dg||{}).pool,'group')||''}"></div>`:''}
+      <div class="field"><label for="ak_amt">Tutar (₺)</label><input id="ak_amt" inputmode="decimal" value="${dg?termPriceT(dg.pool,1,gIsTeam(dg)):''}"></div>`:''}
       <button class="btn primary" onclick="crdAktif('${a.id}')">Aktife al</button><div id="ak_msg" role="alert" style="font-size:12.5px;margin-top:8px;"></div></details></div></div>`;
     }
     return h; }; }
@@ -12239,7 +12243,7 @@ function aiLeaverHtml(){
 { const o=aiViewRisk; aiViewRisk=function(){ return (role==='admin'?aiLeaverHtml():'')+o(); }; }
 /* gelir & yenileme */
 function aiFee(a){ const P=(DB.payments||[]).filter(p=>p.athlete===a.id&&/^Aidat/.test(p.type||'Aidat')&&Number(p.amount)>0).sort((x,y)=>String(y.due).localeCompare(String(x.due)));
-  if(P[0]) return Number(P[0].amount); const g=DB.groups.find(x=>x.id===a.group); return g?poolPrice(g.pool,'group'):0; }
+  if(P[0]) return Number(P[0].amount); const g=DB.groups.find(x=>x.id===a.group); return g?termPriceT(g.pool,1,gIsTeam(g)):0; }
 function aiMonthStats(key){ const P=(DB.payments||[]).filter(p=>String(p.due||'').slice(0,7)===key); const sum=l=>r2(l.reduce((s,p)=>s+(Number(p.amount)||0),0));
   const exp=sum(P), col=sum(P.filter(p=>p.status==='paid')); return {exp,col,open:r2(exp-col),rate:exp?Math.round(col/exp*100):0}; }
 function aiPkgRenewals(){
@@ -12626,7 +12630,7 @@ function umCard(){
 }
 function umOpen(aid){
   if(role!=='admin'||window.__asst) return; const a=DB.athletes.find(x=>x.id===aid); if(!a) return; const r=umRows().find(x=>x.a.id===aid); const g=DB.groups.find(x=>x.id===a.group); const pool=g?g.pool:'';
-  window.__um={aid,pool}; const start=r?r.first:todayStr();
+  window.__um={aid,pool,team:!!(g&&gIsTeam(g))}; const start=r?r.first:todayStr();
   openDrawerHtml(`<div class="drawer-head"><div style="font-weight:800;font-size:16px;">Üyelik / yenileme · ${escHtml(a.name)}</div><button class="close-x" onclick="closeDrawer()">✕</button></div>
   <div class="drawer-body" style="padding-top:14px;"><div class="note-banner" style="margin-bottom:10px;">${r?r.n+' üyeliksiz ders ('+escHtml(fmtDate(r.first))+' – '+escHtml(fmtDate(r.last))+')':''} · ${escHtml(g?g.name:'')} · ${escHtml(pool)}</div>
   <div class="field"><label for="um_m">Dönem</label><select id="um_m" onchange="umFill()">${[1,3,6,10].map(m=>`<option value="${m}">${m} aylık</option>`).join('')}</select></div>
@@ -12636,7 +12640,7 @@ function umOpen(aid){
   <div class="field"><label for="um_y">Yöntem</label><select id="um_y"><option>Nakit</option><option>Havale</option><option>Kredi Kartı</option></select></div>
   <div id="um_i" style="font-size:12.5px;color:var(--muted);margin:6px 0;"></div><div id="um_e" style="color:var(--red);font-size:12.5px;"></div>
   <button class="btn primary" onclick="umSave()">Kaydet</button></div>`); umFill(true); }
-function umFill(first,keep){ const m=Number(document.getElementById('um_m').value), s=document.getElementById('um_s').value; const pr=termPrice((window.__um||{}).pool,m); const am=document.getElementById('um_a'); if(!keep) am.value=pr>0?pr:''; const i=document.getElementById('um_i'); if(i&&s) i.textContent='Dönem: '+fmtDate(s)+' – '+fmtDate(addMonthsYmd(s,m))+(pr>0?'':' · bu havuz için '+m+' aylık fiyat tanımlı değil, tutarı elle girin.'); }
+function umFill(first,keep){ const m=Number(document.getElementById('um_m').value), s=document.getElementById('um_s').value; const pr=termPriceT((window.__um||{}).pool,m,(window.__um||{}).team); const am=document.getElementById('um_a'); if(!keep) am.value=pr>0?pr:''; const i=document.getElementById('um_i'); if(i&&s) i.textContent='Dönem: '+fmtDate(s)+' – '+fmtDate(addMonthsYmd(s,m))+(pr>0?'':' · bu havuz için '+m+' aylık fiyat tanımlı değil, tutarı elle girin.'); }
 function umSave(){
   if(role!=='admin'||window.__asst) return; const U=window.__um||{}; const a=DB.athletes.find(x=>x.id===U.aid); const e=document.getElementById('um_e'); if(!a) return;
   const m=Number(document.getElementById('um_m').value), s=document.getElementById('um_s').value, amt=Number(String(document.getElementById('um_a').value).replace(',','.')), paid=document.getElementById('um_p').value==='paid', meth=document.getElementById('um_y').value;
@@ -12652,6 +12656,39 @@ function umSave(){
 { const o=renderExpiring; renderExpiring=function(c){ o.apply(this,arguments); try{ if(role==='admin'||role==='coach') c.insertAdjacentHTML('beforeend',umCard()); }catch(e){ console.error(e); } }; }
 { const o=renderPayments; renderPayments=function(c){ o.apply(this,arguments); try{ if(role!=='admin'||window.__asst) return; const n=umRows().length; if(n) c.insertAdjacentHTML('afterbegin',`<div class="note-banner" style="margin-bottom:12px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center;"><span>⚠ <b>${n}</b> grup öğrencisi üyeliksiz derse katılmış.</span><button class="btn sm primary" onclick="route='expiring';render()">Listeyi aç</button></div>`); }catch(e){ console.error(e); } }; }
 
+/* ============ FİYATLAR & ÜCRETLER: ayrı sayfa + takım aidat fiyatı ============ */
+function saveTeamPrices(pool,monthly,terms){
+  if(role!=='admin'||window.__asst) return {ok:false,errors:['Yalnızca yönetici fiyat girebilir.']}; if(!poolExists(pool)) return {ok:false,errors:['Havuz bulunamadı.']};
+  const e=[], cur=Object.assign({group:0,private:0},(DB.poolPrices||{})[pool]||{}); const num=x=>Number(String(x==null?'':x).trim().replace(',','.'));
+  const ms=String(monthly==null?'':monthly).trim(); if(!ms) delete cur.team; else { const v=num(ms); if(!okAmt(v,1000000)) e.push('Takım aylık aidatı 0’dan büyük ve en çok 1.000.000 ₺ olmalı.'); else cur.team=r2(v); }
+  const tt={}; TERM_MONTHS.forEach(m=>{ const x=String(terms&&terms[m]!=null?terms[m]:'').trim(); if(!x) return; const v=num(x); if(!okAmt(v,1000000)) e.push(m+' aylık takım fiyatı geçersiz.'); else tt[m]=r2(v); });
+  if(e.length) return {ok:false,errors:e}; if(Object.keys(tt).length) cur.tterms=tt; else delete cur.tterms;
+  DB.poolPrices=DB.poolPrices||{}; DB.poolPrices[pool]=cur; save(); return {ok:true,errors:[]};
+}
+function tpSave(pi){ const pl=DB.pools[pi]; if(!pl) return; const terms={}; TERM_MONTHS.forEach(m=>{ terms[m]=(document.getElementById('tp_'+pi+'_'+m)||{}).value; });
+  const r=saveTeamPrices(pl.name,(document.getElementById('tp_m'+pi)||{}).value,terms); const el=document.getElementById('tp_res');
+  if(r.ok){ finMsg=pl.name+' takım fiyatları kaydedildi.'; renderFinance($('#content')); return; } if(el){ el.style.color='var(--red)'; el.textContent=pl.name+': '+r.errors.join(' '); } }
+function teamPriceCard(){
+  const inp='border:1px solid var(--line);border-radius:8px;padding:7px 9px;font-size:13px;background:var(--bg);color:var(--ink);font-family:inherit;width:100px;';
+  return `<div class="card" style="margin-top:16px;"><b>Takım aidat fiyatları (her havuz için)</b>
+   <div style="font-size:12.5px;color:var(--muted);margin:4px 0 10px;">Seviyesi “Takım” olan gruplardaki sporcular için aylık aidat. Boş bırakılırsa o havuzun grup aidatı kullanılır. Dönemlik alanı boşsa takım aylık fiyatı × ay sayısı uygulanır. Kayıt, yenileme, aktife alma ve ödeme formlarında tutar otomatik bu fiyattan gelir.</div>
+   <div style="overflow-x:auto;"><table><thead><tr><th>Havuz</th><th>Takım aylık aidat</th>${TERM_MONTHS.map(m=>`<th>${m} aylık</th>`).join('')}<th></th></tr></thead><tbody>
+   ${DB.pools.map((pl,pi)=>{ const P=(DB.poolPrices||{})[pl.name]||{}; return `<tr><td>${escHtml(pl.name)}</td><td><input id="tp_m${pi}" inputmode="decimal" style="${inp}" value="${P.team||''}"></td>${TERM_MONTHS.map(m=>`<td><input id="tp_${pi}_${m}" inputmode="decimal" style="${inp}" value="${(P.tterms||{})[m]||''}"></td>`).join('')}<td><button class="btn sm primary" onclick="tpSave(${pi})">Kaydet</button></td></tr>`; }).join('')}</tbody></table></div><div id="tp_res" style="font-size:12.5px;margin-top:6px;"></div></div>`;
+}
+(function(){
+  const ins=(arr,id,after,o)=>{ if(!arr||arr.some(x=>x.id===id)) return; const i=arr.findIndex(x=>x.id===after); arr.splice(i>=0?i+1:arr.length,0,o); };
+  const after=NAV.admin.some(x=>x.id==='revenue')?'revenue':'finance';
+  ins(NAV.admin,'pricing',after,{id:'pricing',label:'Fiyatlar & Ücretler',ic:'🏷️'});
+  TITLES.pricing='Fiyatlar & Ücretler'; HUB_DESC.pricing='Havuz, özel ders, takım fiyatları ve hoca ücretleri';
+  const g=NAV_GROUPS.admin.find(x=>x[0]==='Finans'); if(g&&g[1].indexOf('pricing')<0) g[1].splice(Math.max(g[1].indexOf('revenue'),g[1].indexOf('finance'))+1,0,'pricing');
+  HUB_ADM.forEach(h=>{ if(h.id==='finans'&&h.items.indexOf('pricing')<0) h.items.splice(Math.max(h.items.indexOf('revenue'),h.items.indexOf('finance'))+1,0,'pricing'); });
+  HUB_TABS.forEach(gr=>{ if(gr.some(x=>x[0]==='finance')&&!gr.some(x=>x[0]==='pricing')) gr.splice(Math.max(gr.findIndex(x=>x[0]==='revenue'),gr.findIndex(x=>x[0]==='finance'))+1,0,['pricing','Fiyatlar & Ücretler']); });
+})();
+{ const o=finTabs; finTabs=function(){ let h=o(); if(role!=='admin'||window.__accView) return h;
+    if(route==='pricing'){ const T=[['prices','Havuz & Özel Ders Fiyatları'],['rates','Antrenör Ücretleri']]; return `<div class="pillbar">${T.map(t=>`<div class="p ${finTab===t[0]?'active':''}" onclick="finTab='${t[0]}';renderFinance($('#content'))">${t[1]}</div>`).join('')}</div>`; }
+    return h.replace(/<div class="p [^"]*" onclick="finTab='(prices|rates)'[^>]*>[^<]*<\/div>/g,''); }; }
+{ const o=renderFinance; renderFinance=function(c){ if(role==='admin'&&!window.__accView){ if(route==='pricing'){ if(finTab!=='prices'&&finTab!=='rates') finTab='prices'; } else if(finTab==='prices'||finTab==='rates') finTab='report'; }
+    o.apply(this,arguments); try{ if(role==='admin'&&!window.__accView&&!window.__asst&&route==='pricing'&&finTab==='prices') c.insertAdjacentHTML('beforeend',teamPriceCard()); }catch(e){ console.error(e); } }; }
 /* ============ INIT ============ */
 boot();
 </script>
