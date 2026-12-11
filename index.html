@@ -12508,6 +12508,51 @@ aiViewRisk=function(){
 /* gelir & yenileme: üste dikkat kutusu, uzun bölümleri katla */
 { const o=aiViewRev; aiViewRev=function(){ let h=o(); try{ h=h.replace(/<div class="card" style="margin-top:16px;"><div class="section-title" style="margin-top:0;">Kayıp gelir \(son 90 gün\)<\/div>([\s\S]*)<\/div>$/,(m,x)=>aiFold('Kayıp gelir (son 90 gün)',x,false).replace(/<\/details>$/,'</details>')); }catch(e){} return aiHero()+h; }; }
 
+/* ============ YÖNETİM ÖZETİ: tablo düzeni ============ */
+const AIOCC={pool:'__all',f:'all'};
+function aiOccSet(k,v){ AIOCC[k]=v; if($('#aiBody')) aiDraw(); }
+function aiOccRows(){
+  return (DB.groups||[]).filter(g=>g.capacity>0).map(g=>{ const pct=Math.round((g.enrolled||0)/g.capacity*100); const st=pct>=100?'full':pct<40?'crit':pct<60?'low':'ok'; return {g,pct,st}; })
+   .filter(x=>(AIOCC.pool==='__all'||x.g.pool===AIOCC.pool)&&(AIOCC.f==='all'||(AIOCC.f==='low'?(x.st==='low'||x.st==='crit'):x.st===AIOCC.f)))
+   .sort((a,b)=>a.pct-b.pct||String(a.g.name).localeCompare(b.g.name,'tr'));
+}
+function aiOccRow(x){
+  const g=x.g, col=x.st==='full'?'#2563eb':x.st==='crit'?'#dc2626':x.st==='low'?'#d97706':'#16a34a';
+  const lab={full:'Dolu',crit:'Çok düşük',low:'Düşük',ok:'Normal'}[x.st];
+  const act=x.st==='full'?{type:'Kapasite değerlendirmesi',title:`${g.name} dolu (${g.enrolled}/${g.capacity}): bekleme listesi / ek grup`,group:g.id,detail:'Kontenjan artırımı veya yeni grup'}
+    :(x.st==='low'||x.st==='crit')?{type:'Kampanya önerisi',title:`${g.name}: doluluk için kampanya`,group:g.id,detail:'Deneme dersi veya tanıtım kampanyası'}:null;
+  return `<tr><td>${escHtml(g.name)}</td><td style="font-size:12.5px;color:var(--muted);">${escHtml(g.pool||'')}</td>
+   <td style="min-width:150px;"><div style="display:flex;align-items:center;gap:8px;"><div style="flex:1;height:8px;background:var(--line);border-radius:6px;overflow:hidden;"><div style="width:${Math.min(100,x.pct)}%;height:100%;background:${col};"></div></div><b style="font-size:12.5px;min-width:34px;text-align:right;">%${x.pct}</b></div></td>
+   <td>${g.enrolled}/${g.capacity}</td><td><span class="ai-chip ${x.st==='ok'?'green':x.st==='full'?'':x.st==='crit'?'red':'amber'}" style="padding:2px 9px;font-size:12px;${x.st==='full'?'background:#dbeafe;color:#1e40af;':''}">${lab}</span></td><td>${act?aiActionBtn(act):''}</td></tr>`;
+}
+aiViewClub=function(){
+  if(role!=='admin') return ''; const s=aiClubSummary(); const t=todayStr();
+  const P=DB.payments||[]; const paid=r2(P.filter(p=>p.status==='paid').reduce((a,p)=>a+(Number(p.amount)||0),0)); const od=P.filter(p=>p.status==='overdue'); const odS=r2(od.reduce((a,p)=>a+(Number(p.amount)||0),0));
+  const kp=(l,v,sub,cls)=>`<div class="card"><div class="label">${l}</div><div class="val"${cls?` style="color:var(--${cls});"`:''}>${v}</div>${sub?`<div style="font-size:12px;color:var(--muted);">${sub}</div>`:''}</div>`;
+  const all=aiOccRows(); const full=all.filter(x=>x.st==='full').length, low=all.filter(x=>x.st==='low'||x.st==='crit').length;
+  const allG=(DB.groups||[]).filter(g=>g.capacity>0).length;
+  const pools=(DB.pools||[]).map(x=>x.name);
+  const sel='border:1px solid var(--line);border-radius:8px;padding:6px 8px;font-size:13px;background:var(--bg);color:var(--ink);';
+  const head='<thead><tr><th>Grup</th><th>Havuz</th><th>Doluluk</th><th>Kayıtlı</th><th>Durum</th><th></th></tr></thead>';
+  const vis=all.slice(0,6), rest=all.slice(6);
+  const occ=`<div class="card" style="margin-top:16px;"><div class="section-title" style="margin-top:0;">Grup doluluğu</div>
+   <div class="ai-chips"><span class="ai-chip" style="background:#dbeafe;color:#1e40af;">Dolu ${(DB.groups||[]).filter(g=>g.capacity>0&&g.enrolled>=g.capacity).length}</span><span class="ai-chip amber">Düşük (%60 altı) ${(DB.groups||[]).filter(g=>g.capacity>0&&g.enrolled/g.capacity<0.6).length}</span><span class="ai-chip green">Toplam ${allG} grup</span></div>
+   <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;"><select onchange="aiOccSet('pool',this.value)" style="${sel}"><option value="__all">Tüm havuzlar</option>${pools.map(x=>`<option ${AIOCC.pool===x?'selected':''}>${escHtml(x)}</option>`).join('')}</select>
+   <select onchange="aiOccSet('f',this.value)" style="${sel}">${[['all','Tüm gruplar'],['low','Doluluğu düşük'],['full','Dolu'],['ok','Normal']].map(o=>`<option value="${o[0]}" ${AIOCC.f===o[0]?'selected':''}>${o[1]}</option>`).join('')}</select></div>
+   ${all.length?`<div style="overflow-x:auto;"><table>${head}<tbody>${vis.map(aiOccRow).join('')}</tbody></table></div>${rest.length?`<details class="ai-more"><summary>Tümünü göster (${rest.length} grup daha)</summary><div style="overflow-x:auto;"><table>${head}<tbody>${rest.map(aiOccRow).join('')}</tbody></table></div></details>`:''}`:'<div class="empty">Seçime uyan grup yok</div>'}
+   <div style="font-size:12px;color:var(--muted);margin-top:6px;">En düşük doluluk üstte. Düşük gruplar için "kampanya", dolu gruplar için "kapasite" önerisini onay kutusuna ekleyebilirsiniz.</div></div>`;
+  const act=DB.athletes.filter(a=>a.status==='active'); const hi=act.filter(a=>aiRisk(a,true).level==='Yüksek'); const hiSum=hi.reduce((x,a)=>x+aiFee(a),0);
+  const ren=aiPkgRenewals().length; const lic=act.filter(a=>a.license==='Vizesiz'||a.license==='Süresi dolmuş').length;
+  const tile=(ic,l,v,go)=>`<div class="card" style="cursor:pointer;" onclick="aiSetTab('${go}')"><div class="label">${ic} ${l}</div><div class="val" style="font-size:22px;">${v}</div></div>`;
+  const tiles=[]; if(hiSum) tiles.push(tile('⚠️','Riskteki aylık gelir',money(hiSum),'risk')); if(ren) tiles.push(tile('🎟️','Biten / bitmek üzere paket',ren+' paket','rev')); if(lic) tiles.push(tile('🪪','Lisans vizesi bekleyen',lic+' sporcu','athlete'));
+  const ops=s.actions.filter(a=>!(a.action&&a.action.group)); const nGrp=s.actions.length-ops.length;
+  const opRow=a=>`<tr><td><span class="badge">${escHtml(a.action.type)}</span></td><td style="font-size:13.5px;">${a.text}</td><td>${aiActionBtn(a.action)}</td></tr>`;
+  const opHead='<thead><tr><th>Tür</th><th>Öneri</th><th></th></tr></thead>';
+  const opsHtml=`<div class="card" style="margin-top:16px;"><div class="section-title" style="margin-top:0;">Önerilen işlemler</div>${ops.length?`<div style="overflow-x:auto;"><table>${opHead}<tbody>${ops.slice(0,5).map(opRow).join('')}</tbody></table></div>${ops.length>5?`<details class="ai-more"><summary>${ops.length-5} öneri daha</summary><div style="overflow-x:auto;"><table>${opHead}<tbody>${ops.slice(5).map(opRow).join('')}</tbody></table></div></details>`:''}`:'<div class="empty">Genel öneri yok</div>'}${nGrp?`<div style="font-size:12.5px;color:var(--muted);margin-top:8px;">Grup doluluğu ile ilgili ${nGrp} öneri yukarıdaki “Grup doluluğu” tablosunda, ilgili grubun satırında.</div>`:''}</div>`;
+  return aiHero()+`<div class="grid kpi">${kp('Aktif sporcu',s.kpi.act)}${kp('Ortalama devam','%'+s.kpi.avg)}${kp('Yüksek riskli',s.kpi.risky,s.kpi.risky?'takip gerekli':'', s.kpi.risky?'red':'')}${kp('Aday dönüşümü','%'+s.kpi.conv)}${kp('Toplam tahsilat',money(paid))}${kp('Gecikmiş ödeme',money(odS),od.length+' ödeme',od.length?'red':'')}</div>
+  ${tiles.length?`<div class="grid kpi" style="margin-top:14px;">${tiles.join('')}</div>`:''}${occ}${opsHtml}`;
+};
+
 /* ============ INIT ============ */
 boot();
 </script>
