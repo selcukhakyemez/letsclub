@@ -12564,6 +12564,40 @@ aiViewClub=function(){
     td.innerHTML=`<b class="rowlink" style="cursor:pointer;text-decoration:underline;" onclick="openAthlete('${a.id}')">${escHtml(a.name)}</b>${dup?` <span class="badge amber" title="Aynı isimde ${cnt[dupNorm(a.name)]} kayıt var">Aynı isim</span>`:''}${(dup&&info)?`<div style="font-size:11.5px;color:var(--muted);">${escHtml(info)}</div>`:''}`; });
   }catch(e){ console.error(e); } }; }
 
+/* ============ MÜKERRER KAYIT ENGELİ: ad + doğum tarihi, ad + telefon, telefon + doğum tarihi ============ */
+function dupPh(x){ const d=String(x||'').replace(/\D/g,''); return d.length>=10?d.slice(-10):''; }
+function dupPhonesOf(a){ const L=[dupPh(a.phone)]; (DB.parents||[]).forEach(p=>{ if(((a.parents||[]).indexOf(p.id)>-1||(p.children||[]).indexOf(a.id)>-1)) L.push(dupPh(p.phone)); }); return L.filter(Boolean); }
+function dupMatch(c,extra,exceptId){
+  extra=extra||{}; const nm=dupNorm((c.first||'')+' '+(c.last||'')); const dob=c.dob||'';
+  const ph=[dupPh(c.phone),dupPh(extra.newPhone)]; if(extra.existing){ const pr=(DB.parents||[]).find(x=>x.id===extra.existing); if(pr) ph.push(dupPh(pr.phone)); }
+  const mine=ph.filter(Boolean); const hard=[], soft=[];
+  (DB.athletes||[]).forEach(a=>{ if(a.id===exceptId) return; const sameName=nm.length>=3&&dupNorm(a.name)===nm; const sameDob=!!dob&&a.dob===dob; const samePh=mine.length>0&&dupPhonesOf(a).some(x=>mine.indexOf(x)>-1);
+    if((sameName&&sameDob)||(sameName&&samePh)||(samePh&&sameDob)) hard.push({a,why:[sameName?'aynı ad':'',sameDob?'aynı doğum tarihi':'',samePh?'aynı telefon':''].filter(Boolean).join(' + ')});
+    else if(samePh&&!sameName) soft.push({a}); });
+  return {hard,soft};
+}
+function dupHint(a){ if(a.status==='passive') return 'Devam etmiyor görünüyor: kartta “Yeniden aktife al” bölümünü kullanın.'; if(a.status==='trial'||a.group==='trial') return 'Deneme kaydı: yeni kayıt açmak yerine bu kartı kayda çevirin.'; const e=a.membership&&a.membership.end; if(e&&e<todayStr()) return 'Üyelik süresi bitmiş: kartın Ödeme sekmesinden yenileme ödemesi girin.'; return 'Yenileme için kartın Ödeme sekmesinden ödeme girin.'; }
+{ const o=submitAthlete; submitAthlete=function(c,editId,extra){
+    if(!editId&&c&&!window.__dupOk){ try{ const m=dupMatch(c,extra,null);
+      if(m.hard.length){
+        const txt=m.hard.map(x=>dupDesc(x.a)+' — '+x.why).join('\n');
+        if(!(role==='admin'&&!window.__asst&&confirm('Bu sporcu zaten kayıtlı görünüyor:\n\n'+txt+'\n\nAynı kişiyi ikinci kez eklemeyin; yenileme veya aktife alma mevcut kartta yapılır.\n\nYine de yeni kart açılsın mı?'))){
+          const ids=m.hard.map(x=>x.a.id); setTimeout(()=>{ try{ const el=document.getElementById('af_result'); if(!el) return; el.insertAdjacentHTML('beforeend','<div style="margin-top:8px;">'+m.hard.map(x=>`<div style="padding:6px 0;border-top:1px solid var(--line);"><b>${escHtml(x.a.name)}</b> <span style="font-size:12px;">(${escHtml(x.why)})</span><div style="font-size:12.5px;margin:3px 0;">${escHtml(dupHint(x.a))}</div><button type="button" class="btn sm primary" onclick="openAthlete('${x.a.id}')">Kartı aç</button></div>`).join('')+'</div>'); }catch(e){} },0);
+          return {ok:false,errors:['Bu sporcu zaten kayıtlı: '+m.hard.map(x=>x.a.name+' ('+x.why+')').join(', ')+'. Yeni kart açılmadı; işlemi mevcut kart üzerinden yapın.']}; }
+      } else if(m.soft.length){
+        if(!confirm('Bu telefon numarasıyla kayıtlı başka sporcu var:\n\n'+m.soft.map(x=>dupDesc(x.a)).join('\n')+'\n\nKardeşse devam edin. Aynı kişiyse yeni kayıt açmayın.\n\nYeni kayıt eklensin mi?')) return {ok:false,errors:['Kayıt eklenmedi: aynı telefonla kayıtlı sporcu var ('+m.soft.map(x=>x.a.name).join(', ')+').']};
+        window.__dupOk=true; try{ return o(c,editId,extra); } finally{ window.__dupOk=false; } }
+    }catch(e){ console.error(e); } }
+    return o(c,editId,extra); }; }
+/* kayıt formunda canlı uyarı */
+function dupLive2(){ const v=id=>{ const e=document.getElementById(id); return e?e.value:''; }; const f=document.getElementById('af_first'); if(!f||window.__athEdit) return;
+  let box=document.getElementById('af_dup2'); const m=dupMatch({first:v('af_first'),last:v('af_last'),dob:v('af_dob'),phone:v('af_phone')},{newPhone:v('af_pphone'),existing:v('af_parent')},null);
+  if(!m.hard.length){ if(box) box.remove(); return; }
+  if(!box){ box=document.createElement('div'); box.id='af_dup2'; box.className='note-banner'; box.style.cssText='margin:0 0 10px;color:var(--red,#c0392b);font-weight:700;'; (document.getElementById('af_dup')||f.closest('div[style*="grid"]')||f.parentElement).insertAdjacentElement('afterend',box); }
+  box.innerHTML='⛔ Bu sporcu zaten kayıtlı olabilir: '+m.hard.map(x=>`<span class="rowlink" style="cursor:pointer;text-decoration:underline;" onclick="openAthlete('${x.a.id}')">${escHtml(x.a.name)}</span> <span style="font-weight:400;">(${escHtml(x.why)})</span>`).join(', ')+'. Yenileme / aktife alma mevcut kartta yapılır.'; }
+document.addEventListener('input',e=>{ const t=e.target; if(t&&/^af_(first|last|dob|phone|pphone)$/.test(t.id)) dupLive2(); });
+document.addEventListener('change',e=>{ const t=e.target; if(t&&/^af_(dob|parent)$/.test(t.id)) dupLive2(); });
+
 /* ============ INIT ============ */
 boot();
 </script>
