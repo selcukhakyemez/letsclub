@@ -12553,6 +12553,17 @@ aiViewClub=function(){
   ${tiles.length?`<div class="grid kpi" style="margin-top:14px;">${tiles.join('')}</div>`:''}${occ}${opsHtml}`;
 };
 
+/* ============ ÜYELİĞİ BİTECEKLER: tıklanabilir isim + aynı isim ayrımı ============ */
+{ const o=expList; expList=function(){ o.apply(this,arguments); try{
+  const box=document.getElementById('exp_list'); if(!box) return;
+  const cnt={}; DB.athletes.forEach(a=>{ const k=dupNorm(a.name); cnt[k]=(cnt[k]||0)+1; });
+  box.querySelectorAll('tbody tr').forEach(tr=>{ const btn=tr.querySelector('button[onclick^="openAthlete("]'); if(!btn) return; const m=/openAthlete\('([^']+)'\)/.exec(btn.getAttribute('onclick')); if(!m) return;
+    const a=DB.athletes.find(x=>x.id===m[1]); if(!a) return; const td=tr.cells[0]; if(!td) return;
+    const dup=cnt[dupNorm(a.name)]>1; const par=(DB.parents||[]).find(x=>x.id===a.parent);
+    const info=[a.joined?'kayıt '+fmtDate(a.joined):'',par?'veli '+par.name:''].filter(Boolean).join(' · ');
+    td.innerHTML=`<b class="rowlink" style="cursor:pointer;text-decoration:underline;" onclick="openAthlete('${a.id}')">${escHtml(a.name)}</b>${dup?` <span class="badge amber" title="Aynı isimde ${cnt[dupNorm(a.name)]} kayıt var">Aynı isim</span>`:''}${(dup&&info)?`<div style="font-size:11.5px;color:var(--muted);">${escHtml(info)}</div>`:''}`; });
+  }catch(e){ console.error(e); } }; }
+
 /* ============ INIT ============ */
 boot();
 </script>
