@@ -12598,6 +12598,60 @@ function dupLive2(){ const v=id=>{ const e=document.getElementById(id); return e
 document.addEventListener('input',e=>{ const t=e.target; if(t&&/^af_(first|last|dob|phone|pphone)$/.test(t.id)) dupLive2(); });
 document.addEventListener('change',e=>{ const t=e.target; if(t&&/^af_(dob|parent)$/.test(t.id)) dupLive2(); });
 
+/* ============ ÜYELİKSİZ DERSLER (grup öğrencileri) ============ */
+function umCovered(a,d,pays){
+  const m=a.membership; if(m&&m.start&&m.end&&!m.pending&&d>=m.start&&d<=m.end) return true;
+  if(m&&(m.history||[]).some(h=>h.from&&h.to&&d>=h.from&&d<=h.to)) return true;
+  return pays.some(p=>{ if(!p.due) return false; const mo=RENEW_MONTHS[p.type]||Number(p.term)||1;
+    if(p.period&&p.period.from&&d>=p.period.from&&d<=p.period.to) return true;
+    if(mo>1) return d>=p.due&&d<addMonthsYmd(p.due,mo); return String(p.due).slice(0,7)===d.slice(0,7); });
+}
+function umRows(){
+  const t=todayStr(), from=fbAddDays(t,-90); const vis=(typeof visibleAthletes==='function'?visibleAthletes():DB.athletes);
+  const rows=[]; const A=DB.attendanceLog||{};
+  const keys=Object.keys(A).filter(k=>{ const d=k.split('|')[1]; return d&&d>=from&&d<=t; });
+  vis.filter(a=>a.status==='active'&&a.group&&a.group!=='trial'&&a.group!=='private'&&a.kind!=='private').forEach(a=>{
+    const pays=(DB.payments||[]).filter(p=>p.athlete===a.id&&/^(Aidat|Yenileme)/.test(p.type||'Aidat'));
+    const lo=a.joined&&a.joined>from?a.joined:from; const un=[];
+    keys.forEach(k=>{ const d=k.split('|')[1]; if(d<lo) return; const st=(A[k]||{})[a.id]; if(!st||ATT_OK.indexOf(st)<0) return; if(!umCovered(a,d,pays)) un.push(d); });
+    if(!un.length) return; un.sort(); const g=DB.groups.find(x=>x.id===a.group); const m=a.membership;
+    const state=(m&&m.end&&!m.pending)?'Üyelik bitti ('+fmtDate(m.end)+')':(pays.length?'Dönem için aidat kaydı yok':'Üyelik / aidat yok');
+    rows.push({a,g,n:un.length,first:un[0],last:un[un.length-1],state}); });
+  return rows.sort((x,y)=>y.n-x.n||x.a.name.localeCompare(y.a.name,'tr'));
+}
+function umCard(){
+  const R=umRows(); const adm=role==='admin'&&!window.__asst;
+  const body=R.length?`<div class="tw"><table><thead><tr><th>Sporcu</th><th>Grup</th><th>Durum</th><th class="n">Üyeliksiz ders</th><th>İlk – son</th><th></th></tr></thead><tbody>${R.map(x=>`<tr><td><b class="rowlink" style="cursor:pointer;text-decoration:underline;" onclick="openAthlete('${x.a.id}')">${escHtml(x.a.name)}</b></td><td>${escHtml(x.g?x.g.name:'—')}</td><td style="font-size:12.5px;">${escHtml(x.state)}</td><td class="n"><b>${x.n}</b></td><td style="font-size:12.5px;">${escHtml(fmtDate(x.first))} – ${escHtml(fmtDate(x.last))}</td><td>${adm?`<button class="btn sm primary" onclick="umOpen('${x.a.id}')">Üyelik / yenileme gir</button>`:''}</td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">Son 90 günde üyeliksiz derse katılan sporcu yok</div>';
+  return `<div class="card" id="um_card" style="margin-top:16px;"><div class="section-title" style="margin-top:0;">Üyeliksiz dersler</div><div style="font-size:12.5px;color:var(--muted);margin-bottom:8px;">Son 90 günde yoklamada katıldı görünen ama o tarihte üyeliği veya aidat kaydı bulunmayan grup öğrencileri.${adm?' “Üyelik / yenileme gir” ile ilk üyeliksiz dersten başlayan dönem tanımlanır, o dersler kapsanır.':''}</div>${body}</div>`;
+}
+function umOpen(aid){
+  if(role!=='admin'||window.__asst) return; const a=DB.athletes.find(x=>x.id===aid); if(!a) return; const r=umRows().find(x=>x.a.id===aid); const g=DB.groups.find(x=>x.id===a.group); const pool=g?g.pool:'';
+  window.__um={aid,pool}; const start=r?r.first:todayStr();
+  openDrawerHtml(`<div class="drawer-head"><div style="font-weight:800;font-size:16px;">Üyelik / yenileme · ${escHtml(a.name)}</div><button class="close-x" onclick="closeDrawer()">✕</button></div>
+  <div class="drawer-body" style="padding-top:14px;"><div class="note-banner" style="margin-bottom:10px;">${r?r.n+' üyeliksiz ders ('+escHtml(fmtDate(r.first))+' – '+escHtml(fmtDate(r.last))+')':''} · ${escHtml(g?g.name:'')} · ${escHtml(pool)}</div>
+  <div class="field"><label for="um_m">Dönem</label><select id="um_m" onchange="umFill()">${[1,3,6,10].map(m=>`<option value="${m}">${m} aylık</option>`).join('')}</select></div>
+  <div class="field"><label for="um_s">Başlangıç tarihi</label><input id="um_s" type="date" value="${start}" max="${todayStr()}" oninput="umFill(false,true)"></div>
+  <div class="field"><label for="um_a">Tutar (₺)</label><input id="um_a" inputmode="decimal"></div>
+  <div class="field"><label for="um_p">Ödeme</label><select id="um_p"><option value="paid">Ödendi</option><option value="pending">Ödenmedi (bekliyor)</option></select></div>
+  <div class="field"><label for="um_y">Yöntem</label><select id="um_y"><option>Nakit</option><option>Havale</option><option>Kredi Kartı</option></select></div>
+  <div id="um_i" style="font-size:12.5px;color:var(--muted);margin:6px 0;"></div><div id="um_e" style="color:var(--red);font-size:12.5px;"></div>
+  <button class="btn primary" onclick="umSave()">Kaydet</button></div>`); umFill(true); }
+function umFill(first,keep){ const m=Number(document.getElementById('um_m').value), s=document.getElementById('um_s').value; const pr=termPrice((window.__um||{}).pool,m); const am=document.getElementById('um_a'); if(!keep) am.value=pr>0?pr:''; const i=document.getElementById('um_i'); if(i&&s) i.textContent='Dönem: '+fmtDate(s)+' – '+fmtDate(addMonthsYmd(s,m))+(pr>0?'':' · bu havuz için '+m+' aylık fiyat tanımlı değil, tutarı elle girin.'); }
+function umSave(){
+  if(role!=='admin'||window.__asst) return; const U=window.__um||{}; const a=DB.athletes.find(x=>x.id===U.aid); const e=document.getElementById('um_e'); if(!a) return;
+  const m=Number(document.getElementById('um_m').value), s=document.getElementById('um_s').value, amt=Number(String(document.getElementById('um_a').value).replace(',','.')), paid=document.getElementById('um_p').value==='paid', meth=document.getElementById('um_y').value;
+  const err=[]; if(!okDateStr(s)||s>todayStr()) err.push('Başlangıç tarihi geçersiz.'); if(!okAmt(amt)) err.push('Geçerli bir tutar girin.'); if(err.length){ e.textContent=err.join(' '); return; }
+  const end=addMonthsYmd(s,m); const t=todayStr(); let mem=a.membership;
+  if(mem&&mem.end&&!mem.pending&&mem.end>=s){ mem.months=(Number(mem.months)||0)+m; mem.end=addMonthsYmd(mem.end,m); if(mem.ext) mem.ext.base=addMonthsYmd(mem.ext.base,m); }
+  else { mem=a.membership={months:m,start:s,end,pool:U.pool||(mem&&mem.pool)||''}; }
+  delete mem.pending; if(paid) delete mem.unpaid; else mem.unpaid=true; mem.lastPaid=paid?t:mem.lastPaid;
+  const id='pay'+Date.now()+Math.floor(Math.random()*1000); const type=m===1?'Yenileme':'Yenileme ('+m+' aylık)';
+  DB.payments.push({id,athlete:a.id,amount:amt,due:s,status:paid?'paid':'pending',type,method:paid?meth:'-',paidDate:paid?t:'',pool:U.pool||'',renewApplied:true,period:{from:s,to:end,months:m},renewAth:a.id});
+  mem.history=(mem.history||[]).concat([{pay:id,date:t,type,months:m,from:s,to:end,amount:amt}]);
+  recalcBalances(); save(); closeDrawer(); finMsg=a.name+': '+m+' aylık üyelik girildi ('+fmtDate(s)+' – '+fmtDate(end)+').'; if(route==='expiring') renderExpiring($('#content')); else render(); cToast&&cToast(finMsg); }
+{ const o=renderExpiring; renderExpiring=function(c){ o.apply(this,arguments); try{ if(role==='admin'||role==='coach') c.insertAdjacentHTML('beforeend',umCard()); }catch(e){ console.error(e); } }; }
+{ const o=renderPayments; renderPayments=function(c){ o.apply(this,arguments); try{ if(role!=='admin'||window.__asst) return; const n=umRows().length; if(n) c.insertAdjacentHTML('afterbegin',`<div class="note-banner" style="margin-bottom:12px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center;"><span>⚠ <b>${n}</b> grup öğrencisi üyeliksiz derse katılmış.</span><button class="btn sm primary" onclick="route='expiring';render()">Listeyi aç</button></div>`); }catch(e){ console.error(e); } }; }
+
 /* ============ INIT ============ */
 boot();
 </script>
