@@ -12345,11 +12345,11 @@ function aiViewWeek(){
   return `<div class="card"><div class="section-title" style="margin-top:0;">Haftalık özet · ${escHtml(fmtDate(D.w0))} – ${escHtml(fmtDate(D.t))}</div>
    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px;"><button class="btn sm ${D.off===-1?'primary':''}" onclick="wkSelSet(-1)">Geçen hafta (Pzt–Paz)</button><button class="btn sm ${D.off===0?'primary':''}" onclick="wkSelSet(0)">Bu hafta (Pzt–bugün)</button></div>
    <div style="font-size:12.5px;color:var(--muted);">Haftalar pazartesi başlar. Seçilen hafta, bir önceki haftanın aynı gün sayısıyla karşılaştırılır. Pazartesi günleri varsayılan olarak biten haftayı gösterir.</div></div>
-  <div class="card" style="margin-top:16px;"><div class="section-title" style="margin-top:0;">${D.off===-1?'Geçen hafta':'Bu hafta'} ne değişti</div><ul class="ai-list">${chg.map(x=>`<li>${x}</li>`).join('')}</ul></div>
+  <div class="card" style="margin-top:16px;"><div class="section-title" style="margin-top:0;">${D.off===-1?'Geçen hafta':'Bu hafta'} ne değişti</div><ul class="ai-rows">${chg.map(x=>`<li>${x}</li>`).join('')}</ul></div>
   <div class="card" style="margin-top:16px;"><div class="section-title" style="margin-top:0;">Riskli sporcular</div>
    ${D.risk.length?`<table><thead><tr><th>Sporcu</th><th>Neden</th></tr></thead><tbody>${D.risk.slice(0,8).map(x=>`<tr><td>${nm(x.a)}</td><td style="font-size:12.5px;">${escHtml((x.r.reasons||[]).slice(0,2).join(' · '))}</td></tr>`).join('')}</tbody></table>`:'<div class="empty">Yüksek riskli sporcu yok</div>'}</div>
   <div class="card" style="margin-top:16px;"><div class="section-title" style="margin-top:0;">Bu hafta yapılacaklar</div>
-   ${todo.length?`<ul class="ai-list">${todo.map(x=>`<li>${x}</li>`).join('')}</ul>`:'<div class="empty">Bekleyen iş görünmüyor</div>'}</div>`;
+   ${todo.length?`<ul class="ai-rows ai-todo">${todo.map(x=>`<li>${x}</li>`).join('')}</ul>`:'<div class="empty">Bekleyen iş görünmüyor</div>'}</div>`;
 }
 { const o=aiTabs; aiTabs=function(){ const L=o(); if(role==='admin'&&!L.some(x=>x[0]==='week')) L.splice(1,0,['week','Haftalık Özet']); return L; }; }
 { const o=aiDraw; aiDraw=function(){ if(role==='admin'&&aiTab==='week'){ window.__aiActions={}; const b=$('#aiBody'); if(b){ b.innerHTML=aiViewWeek(); return; } } return o(); }; }
@@ -12406,7 +12406,13 @@ function cirTiles(){
   return [['day','Bugün'],['week','Bu hafta (Pzt)'],['month','Bu ay'],['year','Bu yıl']].map(x=>{ const R=cirRange(x[0],0),S=cirStats(R.a,R.b),Q=cirStats(cirPrev(x[0],0).a,cirPrev(x[0],0).b),pc=cirPct(S.sum,Q.sum);
     return `<div class="card" style="cursor:pointer;" onclick="cirSet('${x[0]}',0)"><div class="label">${x[1]} tahsilat</div><div class="val">${money(S.sum)}</div><div style="font-size:12px;color:var(--muted);">${S.n} ödeme${pc===null?'':' · önceki dönemin aynı süresine göre <b style="color:var(--'+(pc>=0?'green':'red')+');">'+(pc>=0?'+':'')+pc+'%</b>'}</div></div>`; }).join('');
 }
-function cirAiHtml(mode,off){ return `<div class="card" style="margin-top:16px;"><div class="section-title" style="margin-top:0;">AI yorumu · ${CIRO_NAMES[mode]}</div><ul class="ai-list">${cirComment(mode,off).map(x=>`<li>${x}</li>`).join('')}</ul><div style="font-size:12px;color:var(--muted);">Kural tabanlı yorum; kayıtlı ödemelerden hesaplanır.</div></div>`; }
+function cirAiHtml(mode,off,both){
+  const L=cirComment(mode,off); const first=L.slice(0,4), rest=L.slice(4);
+  const li=x=>`<li>${x}</li>`;
+  let h=`<div class="card ai-card" style="margin-top:16px;"><div class="ai-ch"><span class="ai-ico">✨</span><div><div class="ai-ct">AI yorumu · ${CIRO_NAMES[mode]}</div><div class="ai-cs">Kayıtlı ödemelerden kural tabanlı hesaplanır</div></div></div><ul class="ai-rows">${first.map(li).join('')}</ul>`;
+  if(rest.length) h+=`<details class="ai-more"><summary>${rest.length} madde daha</summary><ul class="ai-rows">${rest.map(li).join('')}</ul></details>`;
+  if(both) h+=`<details class="ai-more"><summary>Bu haftanın yorumu</summary><ul class="ai-rows">${cirComment('week',0).map(li).join('')}</ul></details>`;
+  return h+'</div>'; }
 function cirHtml(){
   const m=CIRO.mode, o=CIRO.off, R=cirRange(m,o), S=cirStats(R.a,R.b), Q=cirStats(cirPrev(m,o).a,cirPrev(m,o).b);
   let rows=''; 
@@ -12443,7 +12449,64 @@ function cirShift(d){ CIRO.off=Math.min(0,CIRO.off+d); renderRevenue($('#content
   HUB_ADM.forEach(h=>{ if(h.id==='finans'&&h.items.indexOf('revenue')<0) h.items.splice(h.items.indexOf('finance')+1,0,'revenue'); });
   HUB_TABS.forEach(gr=>{ if(gr.some(x=>x[0]==='finance')&&!gr.some(x=>x[0]==='revenue')) gr.splice(gr.findIndex(x=>x[0]==='finance')+1,0,['revenue','Ciro & Tahsilat']); });
 })();
-{ const o=aiViewRev; aiViewRev=function(){ if(role!=='admin') return ''; let h=o(); try{ h=`<div class="grid kpi">${cirTiles()}</div>`+cirAiHtml('month',0)+cirAiHtml('week',0)+'<div style="height:16px;"></div>'+h; }catch(e){} return h; }; }
+{ const o=aiViewRev; aiViewRev=function(){ if(role!=='admin') return ''; let h=o(); try{ h=`<div class="grid kpi">${cirTiles()}</div>`+cirAiHtml('month',0,true)+'<div style="height:16px;"></div>'+h; }catch(e){} return h; }; }
+
+/* ============ AI ARAYÜZ SADELEŞTİRME ============ */
+(function(){ const st=document.createElement('style'); st.textContent=`
+.ai-rows{list-style:none;margin:8px 0 0;padding:0;}
+.ai-rows>li{padding:9px 0 9px 4px;border-bottom:1px solid var(--line);font-size:13.5px;line-height:1.5;}
+.ai-rows>li:last-child{border-bottom:none;}
+.ai-todo>li:before{content:'▸ ';color:var(--green,#16a34a);font-weight:800;}
+.ai-card .ai-ch{display:flex;gap:10px;align-items:center;margin-bottom:2px;}
+.ai-ico{font-size:20px;} .ai-ct{font-weight:800;font-size:15px;} .ai-cs{font-size:12px;color:var(--muted);}
+details.ai-more{margin-top:8px;} details.ai-more>summary{cursor:pointer;font-size:13px;font-weight:700;color:var(--muted);padding:6px 0;list-style:none;}
+details.ai-more>summary:before{content:'＋ ';} details.ai-more[open]>summary:before{content:'− ';}
+.ai-hero{border:1px solid var(--line);border-left:5px solid var(--amber,#d97706);border-radius:12px;padding:12px 14px;margin-bottom:14px;background:var(--card,#fff);}
+.ai-hero.ok{border-left-color:var(--green,#16a34a);}
+.ai-hero h3{margin:0 0 6px;font-size:14px;} .ai-hi{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:7px 0;border-top:1px solid var(--line);font-size:13.5px;}
+.ai-hi:first-of-type{border-top:none;}
+.ai-chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;} .ai-chip{border:1px solid var(--line);border-radius:999px;padding:5px 12px;font-size:13px;font-weight:700;}
+.ai-chip.red{background:#fee2e2;color:#991b1b;} .ai-chip.amber{background:#fef3c7;color:#92400e;} .ai-chip.green{background:#dcfce7;color:#166534;}
+.ai-trunc{max-width:340px;font-size:12.5px;color:var(--muted);}
+#aiBody .ai-list{list-style:none;padding:0;margin:6px 0 0;} #aiBody .ai-list>li{padding:8px 2px;border-bottom:1px solid var(--line);} #aiBody .ai-list>li:last-child{border-bottom:none;}
+`; document.head.appendChild(st); })();
+function aiFold(title,html,open){ return `<details class="ai-more card" style="margin-top:14px;"${open?' open':''}><summary>${title}</summary>${html}</details>`; }
+function aiHero(){
+  const items=[]; const fin=role==='admin'&&wkFin(); const t=todayStr(); const vis=visibleAthletes(); const act=vis.filter(a=>a.status==='active'); const ids={}; vis.forEach(a=>ids[a.id]=1);
+  const risk=act.map(a=>aiRisk(a,role==='admin')).filter(r=>r.level==='Yüksek').length;
+  if(fin){ const od=(DB.payments||[]).filter(p=>p.status!=='paid'&&p.due&&p.due<t&&ids[p.athlete]); if(od.length) items.push(['💳',`<b>${od.length}</b> gecikmiş ödeme · ${money(r2(od.reduce((s,p)=>s+(Number(p.amount)||0),0)))}`,'rev','Gecikmişler']); }
+  if(risk) items.push(['⚠️',`<b>${risk}</b> sporcu yüksek riskte`,'risk','Riskliler']);
+  if(role==='admin'){ let n=0; (DB.plPackages||[]).forEach(pk=>{ const a=act.find(x=>x.id===pk.athlete); if(a){ const l=pkgRemaining(pk); if(l>=0&&l<=2) n++; } }); if(n) items.push(['🎟️',`<b>${n}</b> özel ders paketi bitmek üzere`,'rev','Yenilemeler']);
+    const e=act.filter(a=>a.membership&&a.membership.end&&a.membership.end>=t&&a.membership.end<=fbAddDays(t,14)).length; if(e) items.push(['📅',`<b>${e}</b> üyelik 14 gün içinde bitiyor`,'rev','Yenilemeler']);
+    const q=(DB.aiQueue||[]).filter(x=>x.status==='Onay bekliyor').length; if(q) items.push(['📥',`<b>${q}</b> AI önerisi onay bekliyor`,'queue','Onay kutusu']); }
+  const top=items.slice(0,3);
+  return top.length?`<div class="ai-hero"><h3>Bugün dikkat</h3>${top.map(x=>`<div class="ai-hi"><span>${x[0]} ${x[1]}</span><button class="btn sm" onclick="aiSetTab('${x[2]}')">Aç · ${x[3]}</button></div>`).join('')}</div>`:`<div class="ai-hero ok"><h3>✅ Bugün acil bir konu görünmüyor</h3></div>`;
+}
+/* yönetim özeti */
+aiViewClub=function(){
+  if(role!=='admin') return ''; const s=aiClubSummary();
+  const kp=(l,v,sub)=>`<div class="card"><div class="label">${l}</div><div class="val">${v}</div>${sub?`<div style="font-size:12px;color:var(--muted);">${sub}</div>`:''}</div>`;
+  const acts=s.actions.map(a=>`<div class="ai-sug"><div>${a.text}</div><div>${aiActionBtn(a.action)}</div></div>`);
+  return aiHero()+`<div class="grid kpi">${kp('Aktif sporcu',s.kpi.act)}${kp('Ortalama devam','%'+s.kpi.avg)}${kp('Yüksek riskli',s.kpi.risky,s.kpi.risky?'<span style="color:var(--red);">takip gerekli</span>':'')}${kp('Aday dönüşümü','%'+s.kpi.conv)}</div>
+  <div class="card ai-card" style="margin-top:16px;"><div class="ai-ch"><span class="ai-ico">✨</span><div><div class="ai-ct">Kulüp özeti</div><div class="ai-cs">Kayıtlı verilerden kural tabanlı hesaplanır</div></div></div>
+   <p style="font-size:14px;line-height:1.6;margin:8px 0 0;">${s.text}</p>${s.bullets.length?`<details class="ai-more"><summary>${s.bullets.length} ayrıntı</summary><ul class="ai-rows">${s.bullets.map(b=>`<li>${b}</li>`).join('')}</ul></details>`:''}</div>
+  <div class="card" style="margin-top:16px;"><div class="section-title" style="margin-top:0;">Önerilen işlemler</div>${acts.slice(0,4).join('')||'<div class="empty">Öneri yok</div>'}${acts.length>4?`<details class="ai-more"><summary>${acts.length-4} öneri daha</summary>${acts.slice(4).join('')}</details>`:''}</div>`;
+};
+/* risk analizi */
+aiViewRisk=function(){
+  const adm=role==='admin';
+  const list=visibleAthletes().filter(a=>a.status==='active').map(a=>({a,r:aiRisk(a,adm)})).sort((x,y)=>y.r.score-x.r.score);
+  if(!list.length) return '<div class="empty">Sporcu yok</div>';
+  const hi=list.filter(x=>x.r.level==='Yüksek'), mid=list.filter(x=>x.r.level==='Orta'), lo=list.filter(x=>x.r.level!=='Yüksek'&&x.r.level!=='Orta');
+  const row=({a,r})=>`<tr><td class="name-cell rowlink" style="cursor:pointer;" onclick="openAthlete('${a.id}')">${av('athlete:'+a.id,a.name)}<div>${escHtml(a.name)}<div style="font-size:11.5px;color:var(--muted);">${escHtml(groupName(a.group))}</div></div></td><td>%${Math.round(a.attendance*100)} ${spark(a.attTrend)}</td><td>${riskBadge(r)}</td><td class="ai-trunc" title="${escHtml(r.reasons.join('; '))}">${escHtml(r.reasons[0]||'—')}${r.reasons.length>1?' <span style="color:var(--muted);">(+'+(r.reasons.length-1)+')</span>':''}</td><td>${r.level!=='Düşük'?aiActionBtn({type:'Veli mesajı taslağı',title:`${a.name}: devam hatırlatma mesajı (taslak)`,athlete:a.id,detail:'Velinin bilgilendirilmesi ve ders saatinin uygunluğunun sorulması'}):''}</td></tr>`;
+  const tbl=l=>`<div style="overflow-x:auto;"><table><thead><tr><th>Sporcu</th><th>Devam</th><th>${adm?'Ayrılma riski':'Devamsızlık riski'}</th><th>Başlıca neden</th><th></th></tr></thead><tbody>${l.map(row).join('')}</tbody></table></div>`;
+  return (adm?aiHero():'')+`<div class="ai-chips"><span class="ai-chip red">Yüksek ${hi.length}</span><span class="ai-chip amber">Orta ${mid.length}</span><span class="ai-chip green">Düşük ${lo.length}</span></div>
+  ${hi.length||mid.length?`<div class="card" style="padding:8px 12px;">${tbl(hi.concat(mid))}</div>`:'<div class="card"><div class="empty">Yüksek veya orta riskli sporcu yok</div></div>'}
+  ${lo.length?aiFold(`Düşük riskli sporcular (${lo.length})`,tbl(lo),false):''}
+  ${adm&&typeof aiLeaverHtml==='function'&&aiLeaverHtml()?aiFold('Ayrılanlarda görülen işaretler',aiLeaverHtml().replace(/<div class="card"[^>]*>/,'<div>'),false):''}`;
+};
+/* gelir & yenileme: üste dikkat kutusu, uzun bölümleri katla */
+{ const o=aiViewRev; aiViewRev=function(){ let h=o(); try{ h=h.replace(/<div class="card" style="margin-top:16px;"><div class="section-title" style="margin-top:0;">Kayıp gelir \(son 90 gün\)<\/div>([\s\S]*)<\/div>$/,(m,x)=>aiFold('Kayıp gelir (son 90 gün)',x,false).replace(/<\/details>$/,'</details>')); }catch(e){} return aiHero()+h; }; }
 
 /* ============ INIT ============ */
 boot();
