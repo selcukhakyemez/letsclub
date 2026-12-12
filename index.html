@@ -1074,7 +1074,7 @@ function renderGroups(c){
       <div style="display:flex;justify-content:space-between;gap:8px;"><b>${escHtml(g.name)}</b><span class="badge aqua">${escHtml(g.level)}</span></div>
       <div style="font-size:12.5px;color:var(--muted);margin-top:6px;">${g.age} yaş · ${g.pool} ${g.lane!=='-'?'· Kulvar '+g.lane:''}</div>
       <div style="font-size:12.5px;color:var(--muted);margin-top:2px;">${gSchedText(g)}</div>
-      <div style="font-size:12.5px;margin-top:8px;">Antrenör: <b>${escHtml(coachName(g.coach))}</b>${g.assistant?` · Yardımcı: ${escHtml(coachName(g.assistant))}`:''}</div>
+      <div style="font-size:12.5px;margin-top:8px;">Antrenör: <b>${escHtml(coachName(g.coach))}</b>${(g.coachHist&&g.coachHist.length&&role==='admin')?` <span style="color:var(--muted);">(önceki: ${g.coachHist.slice().sort((x,y)=>x.until<y.until?-1:1).map(h=>escHtml(coachName(h.coach))+' → '+escHtml(fmtDate(h.until))).join(', ')})</span>`:''}${g.assistant?` · Yardımcı: ${escHtml(coachName(g.assistant))}`:''}</div>
       ${g.startDate?`<div style="font-size:12px;color:var(--muted);margin-top:4px;">${fmtDate(g.startDate)} – ${g.endDate?fmtDate(g.endDate):'süresiz'} ${ended?'<span class="badge grey">Sona erdi</span>':upcoming?'<span class="badge amber">Yakında başlıyor</span>':''}</div>`:''}
       <div style="margin-top:10px;">${g.enrolled}/${g.capacity} kontenjan
       <div class="progress"><div style="width:${pct}%;background:${pct>=100?'var(--red)':'var(--aqua)'};"></div></div></div>
@@ -1892,7 +1892,7 @@ function groupToCfg(g){
     days:GRP_DAYS.filter(d=>g.day.split('/').some(k=>DAYTOKEN[k.trim()]===DAYTOKEN[d])),start:tm[0],end:tm[1],coach:g.coach,assistant:g.assistant||'',
     startDate:g.startDate||todayStr(),endDate:g.endDate||null};
 }
-function assignCoachGroups(coachId,ids,replId,dry){
+function assignCoachGroups(coachId,ids,replId,dry,from){
   if(!canManageCoaches()) return {ok:false,errors:['Bu işlem için yetkiniz yok.'],conflicts:[]};
   const co=DB.coaches.find(x=>x.id===coachId); if(!co) return {ok:false,errors:['Antrenör bulunamadı.'],conflicts:[]};
   ids=Array.from(new Set(ids||[])).filter(i=>DB.groups.some(g=>g.id===i));
@@ -1902,6 +1902,8 @@ function assignCoachGroups(coachId,ids,replId,dry){
   if(removed.length){
     if(!replId||replId===coachId||!DB.coaches.some(x=>x.id===replId)) errors.push('Çıkarılan gruplar için devralacak başka bir antrenör seçin.');
   }
+  from=from||todayStr();
+  if((added.length||removed.length)){ if(!cDateOk(from)) errors.push('Geçerlilik tarihini girin.'); else if(from>todayStr()) errors.push('Geçerlilik tarihi bugünden ileri olamaz.'); else { let lastU=''; added.concat(removed).forEach(i=>{ const g=DB.groups.find(x=>x.id===i); (g.coachHist||[]).forEach(h=>{ if(h.until>lastU) lastU=h.until; }); }); if(lastU&&from<lastU) errors.push('Bu grupta '+fmtDate(lastU)+' tarihinde zaten bir hoca değişimi var; daha eski bir tarih girilemez.'); } }
   if(errors.length) return {ok:false,errors,conflicts};
   const snap={}; const changes=added.map(i=>[i,coachId]).concat(removed.map(i=>[i,replId]));
   changes.forEach(([gid,to])=>{const g=DB.groups.find(x=>x.id===gid); snap[gid]=g.coach; g.coach=to;});
@@ -1914,7 +1916,7 @@ function assignCoachGroups(coachId,ids,replId,dry){
     Object.keys(snap).forEach(gid=>{DB.groups.find(x=>x.id===gid).coach=snap[gid];});
     return {ok:!conflicts.length&&!dry,errors,conflicts,changed:changes.length};
   }
-  changes.forEach(([gid,to])=>{DB.athletes.filter(a=>a.group===gid).forEach(a=>{a.coach=to;});});
+  changes.forEach(([gid,to])=>{ const g0=DB.groups.find(x=>x.id===gid); if(snap[gid]&&snap[gid]!==to){ g0.coachHist=g0.coachHist||[]; g0.coachHist.push({until:from,coach:snap[gid],changedAt:todayStr()}); } DB.athletes.filter(a=>a.group===gid).forEach(a=>{a.coach=to;}); });
   DB.coaches.forEach(x=>{x.groups=DB.groups.filter(g=>g.coach===x.id).map(g=>g.id);});
   save();
   return {ok:true,errors,conflicts,changed:changes.length};
@@ -1978,29 +1980,31 @@ function assignOpen(id){
     <span><b>${escHtml(g.name)}</b> · ${escHtml(gSchedText(g))}${g.coach!==id?` <span style="color:var(--muted);">(şu an: ${escHtml(coachName(g.coach))})</span>`:''}</span></label>`).join('')}</div>
   <div class="field" id="as_replBox" style="display:none;"><label for="as_repl">Çıkarılan grupları devralacak antrenör</label>
     <select id="as_repl" onchange="assignCheck()"><option value="">Antrenör seçin</option>${DB.coaches.filter(x=>x.id!==id).map(x=>`<option value="${x.id}">${escHtml(x.name)}</option>`).join('')}</select></div>
+  <div class="field"><label for="as_from">Değişiklik geçerlilik tarihi</label><input type="date" id="as_from" value="${todayStr()}" max="${todayStr()}" onchange="assignCheck()"><div style="font-size:12px;color:var(--muted);margin-top:4px;">Bu tarihten önceki dersler (yoklama ve hoca ücreti) eski hocada kalır, bu tarihten itibaren yeni hocaya yazılır. Tek seferlik yedek için bunu değil, antrenör izni / gün bazlı hoca değişimini kullanın.</div></div>
   <div id="as_result" class="grp-result" aria-live="polite">Değişiklik yapmadınız.</div>
   <div style="display:flex;gap:10px;margin-top:14px;"><button id="as_save" class="btn primary" onclick="assignSubmit()" disabled>Atamayı kaydet</button><button class="btn" onclick="closeDrawer()">Vazgeç</button></div></div>`);
 }
 function assignCollect(){
   const ids=Array.from(document.querySelectorAll('#as_groups input:checked')).map(i=>i.value);
   const sel=document.getElementById('as_repl');
-  return {ids,repl:sel?sel.value:''};
+  const fr=document.getElementById('as_from');
+  return {ids,repl:sel?sel.value:'',from:fr?fr.value:''};
 }
 function assignCheck(){
   const id=window.__assignCoach; const res=document.getElementById('as_result'),btn=document.getElementById('as_save'); if(!res||!canManageCoaches()) return;
-  const {ids,repl}=assignCollect();
+  const {ids,repl,from}=assignCollect();
   const cur=DB.groups.filter(g=>g.coach===id).map(g=>g.id);
   const hasRemoved=cur.some(i=>ids.indexOf(i)<0);
   document.getElementById('as_replBox').style.display=hasRemoved?'':'none';
-  const r=assignCoachGroups(id,ids,repl,true);
+  const r=assignCoachGroups(id,ids,repl,true,from);
   if(r.errors.length){res.className='grp-result bad';res.innerHTML='<ul class="ai-list">'+r.errors.map(x=>`<li>${escHtml(x)}</li>`).join('')+'</ul>';btn.disabled=true;return;}
   if(r.conflicts.length){res.className='grp-result bad';res.innerHTML='<b>Çakışma var, kaydedilemez</b><ul class="ai-list">'+r.conflicts.slice(0,6).map(x=>`<li>${escHtml(x)}</li>`).join('')+'</ul>';btn.disabled=true;return;}
   if(!r.changed){res.className='grp-result';res.textContent='Değişiklik yapmadınız.';btn.disabled=true;return;}
   res.className='grp-result good';res.innerHTML=`<b>Çakışma yok.</b> ${r.changed} grubun antrenörü değişecek.`;btn.disabled=false;
 }
 function assignSubmit(){
-  const {ids,repl}=assignCollect();
-  const r=assignCoachGroups(window.__assignCoach,ids,repl,false);
+  const {ids,repl,from}=assignCollect();
+  const r=assignCoachGroups(window.__assignCoach,ids,repl,false,from);
   if(!r.ok){assignCheck();return;}
   mgmtMsg='Grup ataması kaydedildi.'; closeDrawer(); if(route==='coaches') renderCoaches($('#content'));
 }
@@ -5483,7 +5487,7 @@ let prSel={ym:'',pool:''};
 function prRow(cid,ym,pool){
   const pay=coachPayFor(cid,ym,pool||undefined); const days=monthDays(ym);
   let given=0,covered=0;
-  DB.groups.forEach(g=>{ if(pool&&g.pool!==pool) return; days.forEach(ds=>{ if(!groupOnDay(g,ds)) return; const e=effCoach(g,ds); if(e===g.coach) return; if(e===cid) given++; else if(g.coach===cid) covered++; }); });
+  DB.groups.forEach(g=>{ if(pool&&g.pool!==pool) return; days.forEach(ds=>{ if(!groupOnDay(g,ds)) return; const e=effCoach(g,ds); const bcx=gCoachOn(g,ds); if(e===bcx) return; if(e===cid) given++; else if(bcx===cid) covered++; }); });
   let leaveDays=0; (DB.coachLeaves||[]).filter(l=>l.coach===cid&&l.status==='Onaylandı').forEach(l=>{ days.forEach(ds=>{ if(ds>=l.from&&ds<=l.to) leaveDays++; }); });
   return {cid,name:coachName(cid),pay,given,covered,leaveDays};
 }
@@ -7596,7 +7600,8 @@ renderLeaves=function(c){
 };
 
 /* ============ PROGRAM BAZLI ANTRENÖR (aynı takımda hafta içi başka, hafta sonu başka hoca) ============ */
-function gCoachOn(g,ds){ const b=ds?gBlockOn(g,ds):null; return (b&&b.coach&&DB.coaches.some(c=>c.id===b.coach))?b.coach:g.coach; }
+function gCoachOn(g,ds){ const b=ds?gBlockOn(g,ds):null; if(b&&b.coach&&DB.coaches.some(c=>c.id===b.coach)) return b.coach; return gHistCoach(g,ds); }
+function gHistCoach(g,ds){ if(ds&&g.coachHist&&g.coachHist.length){ const h=g.coachHist.slice().sort((x,y)=>x.until<y.until?-1:1).find(x=>ds<x.until); if(h&&DB.coaches.some(c=>c.id===h.coach)) return h.coach; } return g.coach; }
 const _grpBlockHtml3=grpBlockHtml;
 grpBlockHtml=function(b){
   let h=_grpBlockHtml3(b); const sel=(b&&b.coach)||'';
@@ -10830,7 +10835,7 @@ prRow=function(cid,ym,pool){
   const days=monthDays(ym), plan=coachPayFor(cid,ym,pool||undefined), E=pxEarned(cid,ym), P=pool||'';
   const pay=pool?coachPayFor_pool(E.pay,pool):E.pay; const f=a=>P?a.filter(x=>x.pool===P):a;
   let given=0,covered=0;
-  DB.groups.forEach(g=>{ if(pool&&g.pool!==pool) return; days.forEach(ds=>{ if(!groupOnDay(g,ds)||ds>todayStr()||gCancelled(g,ds)) return; const e=effCoach(g,ds); if(e===g.coach) return; if(e===cid) given++; else if(g.coach===cid) covered++; }); });
+  DB.groups.forEach(g=>{ if(pool&&g.pool!==pool) return; days.forEach(ds=>{ if(!groupOnDay(g,ds)||ds>todayStr()||gCancelled(g,ds)) return; const e=effCoach(g,ds); const bcx=gCoachOn(g,ds); if(e===bcx) return; if(e===cid) given++; else if(bcx===cid) covered++; }); });
   let leaveDays=0; (DB.coachLeaves||[]).filter(l=>l.coach===cid&&l.status==='Onaylandı').forEach(l=>{ days.forEach(ds=>{ if(ds>=l.from&&ds<=l.to) leaveDays++; }); });
   return {cid,name:coachName(cid),pay,plan,given,covered,leaveDays,pend:f(E.L.pend),late:f(E.L.late),lost:f(E.L.lost),exc:f(E.L.exc)};
 };
@@ -10945,7 +10950,7 @@ function yrExtra(cid,ym){
   const t=todayStr(); if(ym>t.slice(0,7)) return null; const days=monthDays(ym), x={leave:{},sick:0,exc:0,given:0,covered:0};
   (DB.coachLeaves||[]).filter(l=>l.coach===cid&&l.status==='Onaylandı').forEach(l=>{ const n=days.filter(ds=>ds>=l.from&&ds<=l.to).length; if(n) x.leave[l.category||'Diğer']=(x.leave[l.category||'Diğer']||0)+n; });
   const seen={}; (DB.privateLessons||[]).forEach(p=>{ if(p._stub||p.status!=='İptal'||p.coach!==cid||ymOf(p.date)!==ym) return; const k=(p.sid||p.id); if(seen[k]) return; seen[k]=1; const r=String(p.reason||''); if(r.indexOf('Antrenör sağlık nedeni')===0) x.sick++; else if(r.indexOf('Antrenör mazereti')===0) x.exc++; });
-  DB.groups.forEach(g=>days.forEach(ds=>{ if(ds>t||!groupOnDay(g,ds)||gCancelled(g,ds)) return; const e=effCoach(g,ds); if(e===g.coach) return; if(e===cid) x.given++; else if(g.coach===cid) x.covered++; }));
+  DB.groups.forEach(g=>days.forEach(ds=>{ if(ds>t||!groupOnDay(g,ds)||gCancelled(g,ds)) return; const e=effCoach(g,ds); const bcx=gCoachOn(g,ds); if(e===bcx) return; if(e===cid) x.given++; else if(bcx===cid) x.covered++; }));
   return x;
 }
 function yrData(cid,year){
