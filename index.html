@@ -2811,10 +2811,10 @@ function validateRental(c,ignoreId){
   const fee=Number(String(c.laneFee).replace(',','.')); if(!okAmt0(fee,100000)) errors.push('Ücret 0 ile 100.000 ₺ arasında olmalı.');
   if(!okDateS(c.startDate)) errors.push('Başlangıç tarihini girin.');
   else if(c.endDate&&(!okDateS(c.endDate)||c.endDate<c.startDate)) errors.push('Bitiş tarihi başlangıçtan önce olamaz.');
-  else if(!ignoreId&&c.startDate<todayStr()) errors.push('Başlangıç tarihi geçmişte olamaz.');
   if(errors.length) return {errors,conflicts};
-  const cand={kind:'rental',id:ignoreId||'_new',days:new Set(days.map(d=>DAYTOKEN[d])),start:s,end:e,startDate:c.startDate,endDate:c.endDate||null,count:pool.lanes>0?lanes:1};
-  const pk=poolPeak(pool,cand,ignoreId||null);
+  const _t=todayStr(); const onlyPast=!!c.endDate&&c.endDate<_t; /* geçmiş dönem: yalnızca bugünden sonrası için kulvar çakışması aranır */
+  const cand={kind:'rental',id:ignoreId||'_new',days:new Set(days.map(d=>DAYTOKEN[d])),start:s,end:e,startDate:c.startDate<_t?_t:c.startDate,endDate:c.endDate||null,count:pool.lanes>0?lanes:1};
+  const pk=onlyPast?{over:false}:poolPeak(pool,cand,ignoreId||null);
   if(pk.over) conflicts.push(pool.lanes>0?`${pool.name}: ${minToTime(pk.at)} itibarıyla ${pk.peak} kulvar gerekiyor ama havuzda ${pk.cap} kulvar var (gruplar ve diğer kiralamalar dahil${pk.clubs.length?': '+pk.clubs.join(', '):''}).`:`${pool.name} bu saatte başka bir grup veya kiralama tarafından kullanılıyor.`);
   return {errors,conflicts};
 }
@@ -12690,6 +12690,38 @@ function teamPriceCard(){
     return h.replace(/<div class="p [^"]*" onclick="finTab='(prices|rates)'[^>]*>[^<]*<\/div>/g,''); }; }
 { const o=renderFinance; renderFinance=function(c){ if(role==='admin'&&!window.__accView){ if(route==='pricing'){ if(finTab!=='prices'&&finTab!=='rates') finTab='prices'; } else if(finTab==='prices'||finTab==='rates') finTab='report'; }
     o.apply(this,arguments); try{ if(role==='admin'&&!window.__accView&&!window.__asst&&route==='pricing'&&finTab==='prices') c.insertAdjacentHTML('beforeend',teamPriceCard()); }catch(e){ console.error(e); } }; }
+/* ============ HAVUZ KİRALAMA: geçmiş tarih + tek girişte farklı gün/saat blokları ============ */
+window.__rnBlocks=0;
+function rnBlockHtml(n){ return `<div class="card" id="rn_b${n}" style="margin:8px 0;padding:10px;"><div style="display:flex;justify-content:space-between;align-items:center;"><b style="font-size:13px;">Ek blok</b><button type="button" class="btn sm danger" onclick="rnBlockDel(${n})">Kaldır</button></div>
+  <div class="chkrow" style="margin:6px 0;">${GRP_DAYS.map(d=>`<label class="chk"><input type="checkbox" value="${d}" onchange="rentCheck()"> ${d}</label>`).join('')}</div>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;"><div class="field" style="margin:0;"><label>Başlangıç saati</label><input type="time" class="rnb_s" oninput="rentCheck()"></div><div class="field" style="margin:0;"><label>Bitiş saati</label><input type="time" class="rnb_e" oninput="rentCheck()"></div></div></div>`; }
+function rnBlockAdd(){ const box=document.getElementById('rn_xb'); if(!box) return; window.__rnBlocks++; box.insertAdjacentHTML('beforeend',rnBlockHtml(window.__rnBlocks)); rentCheck(); }
+function rnBlockDel(n){ const e=document.getElementById('rn_b'+n); if(e) e.remove(); rentCheck(); }
+function rnBlocks(){ return Array.from(document.querySelectorAll('#rn_xb > .card')).map(el=>({days:Array.from(el.querySelectorAll('input[type=checkbox]:checked')).map(i=>i.value),start:(el.querySelector('.rnb_s')||{}).value||'',end:(el.querySelector('.rnb_e')||{}).value||''})); }
+{ const o=rentOpen; rentOpen=function(editId){ o.apply(this,arguments); try{ const f=document.getElementById('rn_fee'); if(!f) return; const fld=f.closest('.field'); window.__rnBlocks=0;
+    if(editId) fld.insertAdjacentHTML('beforebegin','<div style="font-size:12px;color:var(--muted);margin-bottom:8px;">Başka gün/saat blokları yalnızca yeni kayıt girerken eklenebilir.</div>');
+    else fld.insertAdjacentHTML('beforebegin','<div style="margin-bottom:8px;"><div style="font-size:12.5px;color:var(--muted);margin-bottom:4px;">Kulüp farklı günlerde farklı saatlerde kiralıyorsa (ör. Pzt 18:00–19:00, Cum 20:00–21:00) ek blok ekleyin; hepsi tek girişte kaydedilir. Geçmiş tarihli kayıt da girilebilir.</div><div id="rn_xb"></div><button type="button" class="btn sm" onclick="rnBlockAdd()">+ Başka gün / saat ekle</button></div>'); }catch(e){ console.error(e); } }; }
+function rnOverlapErrs(list){ const e=[]; for(let i=0;i<list.length;i++) for(let j=i+1;j<list.length;j++){ const a=list[i],b=list[j]; const sh=(a.days||[]).filter(d=>(b.days||[]).indexOf(d)>-1); if(!sh.length) continue; const as=timeToMin(a.start),ae=timeToMin(a.end),bs=timeToMin(b.start),be=timeToMin(b.end); if(as!=null&&ae!=null&&bs!=null&&be!=null&&as<be&&bs<ae) e.push((i+1)+'. ve '+(j+1)+'. blokta '+sh.join('/')+' günü saatler çakışıyor.'); } return e; }
+function rnAll(){ const c=rentCollect(); const ex=rnBlocks(); const list=[{days:c.days,start:c.start,end:c.end}].concat(ex); return {c,ex,list}; }
+rentCheck=function(){
+  const res=document.getElementById('rn_result'),btn=document.getElementById('rn_save'); if(!res||role!=='admin') return;
+  const {c,ex,list}=rnAll(); const multi=ex.length>0; const errs=[],conf=[];
+  list.forEach((b,i)=>{ const v=validateRental(Object.assign({},c,b),window.__rentEdit); const pre=multi?((i+1)+'. blok: '):''; v.errors.forEach(x=>errs.push(pre+x)); v.conflicts.forEach(x=>conf.push(pre+x)); });
+  if(multi) rnOverlapErrs(list).forEach(x=>errs.push(x));
+  const uniq=a=>a.filter((x,i)=>a.indexOf(x)===i); const li=a=>uniq(a).map(x=>`<li>${escHtml(x)}</li>`).join('');
+  if(errs.length){res.className='grp-result bad';res.innerHTML=`<b>Eksik veya hatalı bilgi</b><ul class="ai-list">${li(errs)}</ul>`;btn.disabled=true;}
+  else if(conf.length){res.className='grp-result bad';res.innerHTML=`<b>Kulvar yetersiz, kaydedilemez</b><ul class="ai-list">${li(conf)}</ul>`;btn.disabled=true;}
+  else {const past=c.startDate&&c.startDate<todayStr(); res.className='grp-result good';res.innerHTML='<b>Uygun.</b> Seçilen gün ve saatte istenen kulvar adedi boş.'+(multi?' '+list.length+' blok tek girişte kaydedilecek.':'')+(past?' <span style="color:var(--muted);">Başlangıç geçmişte: geçmiş aylar için de kira tutarı hesaplanır.</span>':''); btn.disabled=false;}
+};
+rentSubmit=function(){
+  const edit=window.__rentEdit; const {c,ex,list}=rnAll();
+  if(edit||!ex.length){ const r=saveRental(c,edit); if(!r.ok){rentCheck();return;} mgmtMsg=edit?'Kiralama güncellendi.':'Kiralama kaydı eklendi. Bu saatlerde kiralanan kulvarlar gruplara ayrılamaz.'; closeDrawer(); if(route==='rentals') renderRentals($('#content')); return; }
+  rentCheck(); const btn=document.getElementById('rn_save'); if(btn&&btn.disabled) return;
+  const batch='rb'+Date.now(); const ids=[];
+  for(const b of list){ const r=saveRental(Object.assign({},c,b),null); if(!r.ok){ ids.forEach(id=>{ try{ removeRental(id); }catch(e){} }); rentCheck(); return; } ids.push(r.id); const rec=(DB.rentals||[]).find(x=>x.id===r.id); if(rec) rec.batch=batch; }
+  save(); mgmtMsg=list.length+' blok tek girişte kaydedildi ('+c.club.trim()+').'; closeDrawer(); if(route==='rentals') renderRentals($('#content'));
+};
+
 /* ============ INIT ============ */
 boot();
 </script>
