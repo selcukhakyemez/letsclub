@@ -8941,13 +8941,14 @@ function renewUndo(p){
 }
 function renewSync(){
   if(role!=='admin'||isAccReal()) return 0; let n=0;
-  DB.payments.filter(p=>p.status==='paid'&&RENEW_MONTHS[p.type]&&!p.renewApplied).sort((x,y)=>String(x.paidDate||x.due).localeCompare(String(y.paidDate||y.due))).forEach(p=>{ if(renewApply(p)) n++; });
+  DB.payments.filter(p=>p.status==='paid'&&RENEW_MONTHS[p.type]&&!p.renewApplied&&p.renewReq&&!p.noExtend).sort((x,y)=>String(x.paidDate||x.due).localeCompare(String(y.paidDate||y.due))).forEach(p=>{ if(renewApply(p)) n++; });
   if(n) save(); return n;
 }
 { const _sp=savePayment; savePayment=function(c,editId){
-    const old=editId?DB.payments.find(p=>p.id===editId):null; const wasApplied=old&&old.renewApplied; const bf=old?{status:old.status,type:old.type,athlete:old.renewAth||old.athlete,pd:old.paidDate||'',due:old.due}:null;
+    const ext=window.__payExt; window.__payExt=null; const old=editId?DB.payments.find(p=>p.id===editId):null; const wasApplied=old&&old.renewApplied; const wasPaid=!!old&&old.status==='paid'; const bf=old?{status:old.status,type:old.type,athlete:old.renewAth||old.athlete,pd:old.paidDate||'',due:old.due}:null;
     const r=_sp(c,editId);
-    try{ if(r.ok&&role==='admin'&&!isAccReal()){ const p=DB.payments.find(x=>x.id===r.id);
+    try{ if(r.ok){ const p0=DB.payments.find(x=>x.id===r.id); if(p0&&RENEW_MONTHS[p0.type]&&p0.status==='paid'){ if(ext===false){ if(p0.renewApplied&&role==='admin'&&!isAccReal()) renewUndo(p0); p0.noExtend=true; delete p0.renewReq; } else if(ext===true||(ext==null&&(!old||!wasPaid))){ p0.renewReq=true; delete p0.noExtend; } } }
+      if(r.ok&&role==='admin'&&!isAccReal()){ const p=DB.payments.find(x=>x.id===r.id);
         if(p&&wasApplied&&bf&&(p.status!=='paid'||p.type!==bf.type||p.athlete!==bf.athlete||(p.paidDate||'')!==bf.pd||(!(p.paidDate)&&p.due!==bf.due))) { /* eski uygulamayı geri al; tarih değiştiyse yeni tarihe göre yeniden uygulanır */ renewUndo(p); }
         renewSync(); } }catch(e){ console.error(e); }
     return r; }; }
@@ -12766,6 +12767,20 @@ function tdApply(){
   const t=todayStr(); let n=0; ids.forEach(id=>{ const p=DB.payments.find(x=>x.id===id); if(!p||p.status!=='paid'||!p.due||RENEW_MONTHS[p.type]) return; p.paidDateWas=p.paidDate; p.paidDate=p.due>t?t:p.due; p.dateFixed=t; n++; });
   recalcBalances(); save(); closeDrawer(); render(); if(typeof cToast==='function') cToast(n+' ödemenin tahsilat ayı düzeltildi.'); }
 { const o=renderPayments; renderPayments=function(c){ o.apply(this,arguments); try{ if(role!=='admin'||window.__asst) return; const n=tdCands().L.length; if(n) c.insertAdjacentHTML('afterbegin',`<div class="note-banner" style="margin-bottom:12px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center;"><span>🗓️ <b>${n}</b> ödeme vadesi geçmiş aya ait ama bu ay tahsil edilmiş görünüyor.</span><button class="btn sm primary" onclick="tdOpen()">İncele ve düzelt</button></div>`); }catch(e){ console.error(e); } }; }
+
+/* ============ ÖDEME FORMU: "üyelik süresini uzat" seçeneği ============ */
+function payExtDefault(){ const v=id=>{const e=document.getElementById(id);return e?e.value:'';}; const ath=DB.athletes.find(a=>a.id===v('py_ath')); const ed=window.__payEdit?DB.payments.find(x=>x.id===window.__payEdit):null;
+  if(ed&&ed.renewApplied) return true; if(ed&&ed.status==='paid'&&!ed.renewApplied) return false;
+  const pd=v('py_pd')||v('py_due'); const m=ath&&ath.membership; const ref=m?(m.lastPaid||m.start||''):''; if(ref&&pd&&pd<ref) return false; return true; }
+function payExtSync(force){ const box=document.getElementById('py_extbox'),cb=document.getElementById('py_ext'); if(!box||!cb) return; const ty=document.getElementById('py_type').value, st=document.getElementById('py_st').value;
+  const show=!!RENEW_MONTHS[ty]&&st==='paid'; box.style.display=show?'':'none'; if(show&&(force||cb.dataset.touched!=='1')) cb.checked=payExtDefault(); }
+{ const o=payOpen; payOpen=function(editId){ o.apply(this,arguments); try{ const pd=document.getElementById('py_pd'); if(!pd) return; const anchor=document.getElementById('py_pdh')||pd;
+    anchor.insertAdjacentHTML('afterend','<label id="py_extbox" style="display:none;gap:8px;align-items:flex-start;margin:10px 0;font-size:13px;"><input type="checkbox" id="py_ext" style="margin-top:3px;"> <span><b>Üyelik süresini bu ödemeye göre uzat.</b><br><span style="color:var(--muted);font-size:12px;">Geçmişe dönük kayıt giriyorsanız veya yalnızca tarihi düzeltiyorsanız işaretlemeyin; üyelik bitiş tarihi değişmez.</span></span></label>');
+    const cb=document.getElementById('py_ext'); cb.addEventListener('change',()=>{ cb.dataset.touched='1'; });
+    ['py_type','py_st','py_ath'].forEach(id=>{ const e=document.getElementById(id); if(e) e.addEventListener('change',()=>payExtSync(true)); }); ['py_due','py_pd'].forEach(id=>{ const e=document.getElementById(id); if(e) e.addEventListener('input',()=>payExtSync()); });
+    payExtSync(true); }catch(e){ console.error(e); } }; }
+{ const o=paySubmit; paySubmit=function(){ try{ const box=document.getElementById('py_extbox'),cb=document.getElementById('py_ext'); window.__payExt=(box&&box.style.display!=='none'&&cb)?!!cb.checked:null; }catch(e){ window.__payExt=null; } const r=o.apply(this,arguments); window.__payExt=null; return r; }; }
+{ const o=markPaidDo; markPaidDo=function(){ window.__payExt=true; try{ return o.apply(this,arguments); } finally{ window.__payExt=null; } }; }
 
 /* ============ INIT ============ */
 boot();
