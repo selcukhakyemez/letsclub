@@ -12746,6 +12746,26 @@ function markPaidDo(){ const id=window.__mpId; const p=DB.payments.find(x=>x.id=
   const r=savePayment({athlete:p.athlete,amount:p.amount,due:p.due,status:'paid',type:p.type||'Aidat',method:m,paidDate:d,pool:payPool(p)},id);
   if(!r.ok){ e.textContent=r.errors.join(' '); return; } closeDrawer(); render(); }
 
+/* ============ YANLIŞ AYA YAZILAN TAHSİLATLARI VADE AYINA TAŞI ============ */
+function tdCands(){ const t=todayStr(), cm=t.slice(0,7); const L=[], skipped=[];
+  (DB.payments||[]).forEach(p=>{ if(p.status!=='paid'||!p.paidDate||!p.due) return; if(String(p.paidDate).slice(0,7)!==cm) return; if(String(p.due).slice(0,7)>=cm) return; if(p.dateFixed) return;
+    if(RENEW_MONTHS[p.type]){ skipped.push(p); return; } L.push(p); });
+  return {L:L.sort((a,b)=>String(a.due).localeCompare(String(b.due))),skipped}; }
+function tdOpen(){
+  if(role!=='admin'||window.__asst) return; const {L,skipped}=tdCands();
+  openDrawerHtml(`<div class="drawer-head"><div style="font-weight:800;font-size:16px;">Tahsilat ayı düzeltme</div><button class="close-x" onclick="closeDrawer()">✕</button></div>
+  <div class="drawer-body" style="padding-top:14px;"><div class="note-banner" style="margin-bottom:10px;">Vadesi geçmiş aya ait olduğu halde bu ay tahsil edilmiş görünen ödemeler. Seçilenlerin tahsilat tarihi <b>vade tarihine</b> taşınır; tutar ve diğer bilgiler değişmez, eski tarih kayda not edilir. Gerçekten bu ay geç ödenenlerin işaretini kaldırın.</div>
+  ${L.length?`<div style="margin-bottom:8px;display:flex;gap:8px;"><button class="btn sm" onclick="document.querySelectorAll('.td_c').forEach(x=>x.checked=true)">Tümünü seç</button><button class="btn sm" onclick="document.querySelectorAll('.td_c').forEach(x=>x.checked=false)">Hiçbirini seçme</button></div>
+  <div style="overflow-x:auto;"><table style="font-size:12.5px;"><thead><tr><th></th><th>Sporcu</th><th>Tür</th><th class="n">Tutar</th><th>Vade</th><th>Tahsilat (şimdi)</th></tr></thead><tbody>${L.map(p=>`<tr><td><input type="checkbox" class="td_c" value="${p.id}" checked></td><td>${escHtml(athleteName(p.athlete))}</td><td>${escHtml(p.type||'Aidat')}</td><td class="n">${money(p.amount)}</td><td>${escHtml(fmtDate(p.due))}</td><td>${escHtml(fmtDate(p.paidDate))}</td></tr>`).join('')}</tbody></table></div>
+  <button class="btn primary" style="margin-top:12px;" onclick="tdApply()">Seçilenleri vade ayına taşı</button>`:'<div class="empty">Düzeltilecek ödeme yok</div>'}
+  ${skipped.length?`<div style="font-size:12.5px;color:var(--muted);margin-top:12px;">${skipped.length} yenileme / dönemlik üyelik ödemesi üyelik süresini etkilediği için bu listeye alınmadı; gerekirse Ödemeler sayfasında tek tek düzenleyin.</div>`:''}</div>`); }
+function tdApply(){
+  if(role!=='admin'||window.__asst) return; const ids=Array.from(document.querySelectorAll('.td_c:checked')).map(x=>x.value); if(!ids.length) return;
+  if(!confirm(ids.length+' ödemenin tahsilat tarihi vade tarihine taşınsın mı?')) return;
+  const t=todayStr(); let n=0; ids.forEach(id=>{ const p=DB.payments.find(x=>x.id===id); if(!p||p.status!=='paid'||!p.due||RENEW_MONTHS[p.type]) return; p.paidDateWas=p.paidDate; p.paidDate=p.due>t?t:p.due; p.dateFixed=t; n++; });
+  recalcBalances(); save(); closeDrawer(); render(); if(typeof cToast==='function') cToast(n+' ödemenin tahsilat ayı düzeltildi.'); }
+{ const o=renderPayments; renderPayments=function(c){ o.apply(this,arguments); try{ if(role!=='admin'||window.__asst) return; const n=tdCands().L.length; if(n) c.insertAdjacentHTML('afterbegin',`<div class="note-banner" style="margin-bottom:12px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center;"><span>🗓️ <b>${n}</b> ödeme vadesi geçmiş aya ait ama bu ay tahsil edilmiş görünüyor.</span><button class="btn sm primary" onclick="tdOpen()">İncele ve düzelt</button></div>`); }catch(e){ console.error(e); } }; }
+
 /* ============ INIT ============ */
 boot();
 </script>
