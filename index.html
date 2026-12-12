@@ -8922,21 +8922,22 @@ function parentDeleteUi(id){ if(role!=='admin') return; const p=DB.parents.find(
 function isAccReal(){ return !!(DB.currentUser&&DB.currentUser.accountantId); }
 function renewApply(p){
   const a=DB.athletes.find(x=>x.id===p.athlete); const m=RENEW_MONTHS[p.type]; p.renewApplied=true; if(!a||!m) return false;
-  const paidD=p.paidDate||p.due||todayStr(); let mem=a.membership; const cur=(mem&&mem.end&&!mem.pending)?mem.end:''; const cont=!!(cur&&cur>=paidD);
+  const paidD=p.paidDate||p.due||todayStr(); let mem=a.membership; p.memSnap={ath:a.id,mem:mem?JSON.parse(JSON.stringify(mem)):null}; const cur=(mem&&mem.end&&!mem.pending)?mem.end:''; const cont=!!(cur&&cur>=paidD);
   const base=cont?cur:paidD; const end=addMonthsYmd(base,m);
   if(!mem){ mem=a.membership={months:m,start:base,end,pool:p.pool||''}; }
   else if(cont){ mem.months=(Number(mem.months)||0)+m; if(mem.ext) mem.ext.base=addMonthsYmd(mem.ext.base,m); mem.end=end; }
   else { delete mem.ext; mem.months=m; mem.start=base; mem.end=end; if(p.pool) mem.pool=p.pool; }
   delete mem.pending; delete mem.unpaid; mem.lastPaid=paidD;
   mem.history=(mem.history||[]).concat([{pay:p.id,date:paidD,type:p.type,months:m,from:base,to:end,amount:p.amount}]);
-  p.period={from:base,to:end,months:m}; p.renewAth=a.id; return true;
+  p.period={from:base,to:end,months:m}; p.renewAth=a.id; p.memSnap.afterEnd=a.membership.end; return true;
 }
 function renewUndo(p){
   if(!p.renewApplied||!p.period) { delete p.renewApplied; return; }
   const a=DB.athletes.find(x=>x.id===(p.renewAth||p.athlete)); const mem=a&&a.membership;
+  if(a&&p.memSnap&&p.memSnap.ath===a.id&&mem&&mem.end===p.memSnap.afterEnd){ if(p.memSnap.mem) a.membership=JSON.parse(JSON.stringify(p.memSnap.mem)); else delete a.membership; delete p.period; delete p.renewApplied; delete p.renewAth; delete p.memSnap; return; }
   if(mem){ const m=p.period.months; mem.end=addMonthsYmd(mem.end,-m); if(mem.ext) mem.ext.base=addMonthsYmd(mem.ext.base,-m); mem.months=Math.max(0,(Number(mem.months)||0)-m);
     mem.history=(mem.history||[]).filter(h=>h.pay!==p.id); const last=mem.history[mem.history.length-1]; mem.lastPaid=last?last.date:''; if(!mem.history.length&&!mem.start) delete a.membership; }
-  delete p.period; delete p.renewApplied; delete p.renewAth;
+  delete p.period; delete p.renewApplied; delete p.renewAth; delete p.memSnap;
 }
 function renewSync(){
   if(role!=='admin'||isAccReal()) return 0; let n=0;
@@ -8944,10 +8945,10 @@ function renewSync(){
   if(n) save(); return n;
 }
 { const _sp=savePayment; savePayment=function(c,editId){
-    const old=editId?DB.payments.find(p=>p.id===editId):null; const wasApplied=old&&old.renewApplied;
+    const old=editId?DB.payments.find(p=>p.id===editId):null; const wasApplied=old&&old.renewApplied; const bf=old?{status:old.status,type:old.type,athlete:old.renewAth||old.athlete,pd:old.paidDate||'',due:old.due}:null;
     const r=_sp(c,editId);
     try{ if(r.ok&&role==='admin'&&!isAccReal()){ const p=DB.payments.find(x=>x.id===r.id);
-        if(p&&wasApplied&&(p.status!=='paid'||p.type!==old.type||p.athlete!==(old.renewAth||old.athlete)||(p.paidDate||'')!==(old.period?old.paidDate:p.paidDate))) { /* eski uygulamayı geri al */ renewUndo(p); }
+        if(p&&wasApplied&&bf&&(p.status!=='paid'||p.type!==bf.type||p.athlete!==bf.athlete||(p.paidDate||'')!==bf.pd||(!(p.paidDate)&&p.due!==bf.due))) { /* eski uygulamayı geri al; tarih değiştiyse yeni tarihe göre yeniden uygulanır */ renewUndo(p); }
         renewSync(); } }catch(e){ console.error(e); }
     return r; }; }
 { const _rp=removePayment; removePayment=function(id){ const p=DB.payments.find(x=>x.id===id); if(p&&p.renewApplied&&role==='admin'&&!isAccReal()){ try{ renewUndo(p); }catch(e){ console.error(e); } } return _rp(id); }; }
