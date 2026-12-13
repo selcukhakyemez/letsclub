@@ -1001,21 +1001,23 @@ function validateGroup(c,ignoreId){
   else if(ed&&(parseYmd(ed)-parseYmd(sd))/86400000>730) errors.push('Grup süresi en fazla 2 yıl olabilir.');
   if(errors.length) return {errors,conflicts};
 
-  const cand={id:ignoreId||'_new',coach:c.coach,assistant:c.assistant||null,day:days.join('/'),time:minToTime(s)+'-'+minToTime(e),startDate:sd,endDate:ed,pool:pool.name,lane:laneString(lanes)};
+  const tdy=todayStr(); const sdEff=sd<tdy?tdy:sd; if(ed&&ed<tdy) return {errors,conflicts}; /* bitmiş grup: geçmiş çakışma aranmaz */
+  const cand={id:ignoreId||'_new',coach:c.coach,assistant:c.assistant||null,day:days.join('/'),time:minToTime(s)+'-'+minToTime(e),startDate:sdEff,endDate:ed,pool:pool.name,lane:laneString(lanes)};
   /* A) Öğretmen (ve yardımcı): tarih aralığındaki her ders günü için coachBusyInfo */
   const people=[c.coach].concat(c.assistant?[c.assistant]:[]);
-  const endScan=ed||(()=>{const t=parseYmd(sd);t.setDate(t.getDate()+364);return ymd(t);})();
+  const endScan=ed||(()=>{const t=parseYmd(sdEff);t.setDate(t.getDate()+364);return ymd(t);})();
   const seen={};
-  for(const d=parseYmd(sd); ymd(d)<=endScan; d.setDate(d.getDate()+1)){
+  for(const d=parseYmd(sdEff); ymd(d)<=endScan; d.setDate(d.getDate()+1)){
     const ds=ymd(d); if(!groupOnDay(cand,ds)) continue; if(window.__vgSkipBefore&&ds<window.__vgSkipBefore) continue;
     people.forEach(pid=>{
       const info=coachBusyInfo(pid,ds,s,e,ignoreId||null,null);
-      if(info){ const key=pid+'|'+info.type+'|'+info.ref; if(!seen[key]) seen[key]={pid,info}; }
+      if(info){ let one=false; if(info.type==='group'){ const og0=DB.groups.find(g=>g.id===info.ref); one=!!og0&&og0.assistant!==pid&&gCoachOn(og0,ds)!==pid; if(one){ window.__vgOT=window.__vgOT||[]; window.__vgOT.push({group:og0.id,date:ds,pid}); } }
+        const key=pid+'|'+info.type+'|'+info.ref+(one?'|'+ds:''); if(!seen[key]) seen[key]={pid,info,ds,one}; }
     });
   }
   Object.keys(seen).forEach(k=>{
     const x=seen[k], who=coachName(x.pid);
-    if(x.info.type==='group'){ const og=DB.groups.find(g=>g.id===x.info.ref); conflicts.push(`${who} bu saatte "${og.name}" grubunda görevli (${gSchedText(og).replace(' · ',' ')}).`); }
+    if(x.info.type==='group'){ const og=DB.groups.find(g=>g.id===x.info.ref); const m1=x.one?`${who} ${fmtDate(x.ds)} tarihinde "${og.name}" grubunda tek seferlik (yerine/yardımcı) görevli.`:`${who} bu saatte "${og.name}" grubunda görevli (${gSchedText(og).replace(' · ',' ')}).`; conflicts.push(m1); if(x.one){ window.__vgOTM=window.__vgOTM||[]; window.__vgOTM.push(m1); } }
     else { const pl=DB.privateLessons.find(p=>p.id===x.info.ref); conflicts.push(`${who} ${fmtDate(pl.date)} ${plRng(pl.hour)} saatinde onaylı özel derste (${athleteName(pl.athlete)}).`); }
   });
   /* B) Havuz / kulvar kapasitesi */
@@ -1030,7 +1032,7 @@ function validateGroup(c,ignoreId){
   /* C) Düzenleme: mevcut sporcuların onaylı özel dersleri yeni saatle çakışmasın */
   if(ignoreId){
     DB.athletes.filter(a=>a.group===ignoreId).forEach(a=>{
-      (DB.privateLessons||[]).filter(p=>p.athlete===a.id&&p.status==='Onaylandı'&&!(window.__vgSkipBefore&&p.date<window.__vgSkipBefore)&&groupOnDay(cand,p.date)&&plOverlap([p.hour*60,p.hour*60+60],[s,e])).forEach(p=>conflicts.push(`${a.name} ${fmtDate(p.date)} ${plRng(p.hour)} saatinde onaylı özel derste.`));
+      (DB.privateLessons||[]).filter(p=>p.athlete===a.id&&p.status==='Onaylandı'&&p.date>=tdy&&groupOnDay(cand,p.date)&&plOverlap([p.hour*60,p.hour*60+60],[s,e])).forEach(p=>conflicts.push(`${a.name} ${fmtDate(p.date)} ${plRng(p.hour)} saatinde onaylı özel derste.`));
     });
   }
   /* D) Havuz kiralamaları */
@@ -1892,7 +1894,7 @@ function groupToCfg(g){
     days:GRP_DAYS.filter(d=>g.day.split('/').some(k=>DAYTOKEN[k.trim()]===DAYTOKEN[d])),start:tm[0],end:tm[1],coach:g.coach,assistant:g.assistant||'',
     startDate:g.startDate||todayStr(),endDate:g.endDate||null};
 }
-function assignCoachGroups(coachId,ids,replId,dry,from){
+function assignCoachGroups(coachId,ids,replId,dry,from,clear){
   if(!canManageCoaches()) return {ok:false,errors:['Bu işlem için yetkiniz yok.'],conflicts:[]};
   const co=DB.coaches.find(x=>x.id===coachId); if(!co) return {ok:false,errors:['Antrenör bulunamadı.'],conflicts:[]};
   ids=Array.from(new Set(ids||[])).filter(i=>DB.groups.some(g=>g.id===i));
@@ -1907,16 +1909,23 @@ function assignCoachGroups(coachId,ids,replId,dry,from){
   if(errors.length) return {ok:false,errors,conflicts};
   const snap={}; const changes=added.map(i=>[i,coachId]).concat(removed.map(i=>[i,replId]));
   changes.forEach(([gid,to])=>{const g=DB.groups.find(x=>x.id===gid); snap[gid]=g.coach; g.coach=to;});
-  window.__vgSkipBefore=todayStr(); /* geçmiş (bitmiş) dersler çakışma sayılmaz */
+  window.__vgSkipBefore=todayStr(); window.__vgOT=[]; window.__vgOTM=[]; /* geçmiş (bitmiş) dersler çakışma sayılmaz */
   try{ changes.forEach(([gid])=>{
     const g=DB.groups.find(x=>x.id===gid);
     const v=validateGroup(groupToCfg(g),gid);
     v.errors.concat(v.conflicts).forEach(m=>conflicts.push(`${g.name}: ${m}`));
   }); } finally{ window.__vgSkipBefore=null; }
+  const otList=(window.__vgOT||[]).slice(), otMsgs=(window.__vgOTM||[]).slice(); window.__vgOT=null; window.__vgOTM=null;
+  const onlyOT=conflicts.length>0&&conflicts.every(m=>otMsgs.some(o=>m.indexOf(o)>-1));
+  let toClear=[]; if(clear&&onlyOT){ conflicts.length=0; toClear=otList; }
   if(conflicts.length||dry||!changes.length){
     Object.keys(snap).forEach(gid=>{DB.groups.find(x=>x.id===gid).coach=snap[gid];});
-    return {ok:!conflicts.length&&!dry,errors,conflicts,changed:changes.length};
+    return {ok:!conflicts.length&&!dry,errors,conflicts,changed:changes.length,onlyOT,oneTimeN:onlyOT||toClear.length?(clear?toClear:otList).length:0};
   }
+  /* tek seferlik görevlendirmeleri temizle (çakışanlar + yeni hocayla gereksiz kalanlar) */
+  { const rm=(arr,f)=>{ if(!arr) return; for(let i=arr.length-1;i>=0;i--) if(f(arr[i])) arr.splice(i,1); };
+    toClear.forEach(o=>{ rm(DB.coachSwaps,x=>x.group===o.group&&x.date===o.date&&x.coach===o.pid); rm(DB.dayHelpers,x=>x.group===o.group&&x.date===o.date&&x.coach===o.pid); (DB.coachLeaves||[]).forEach(l=>{ if(lcCovers(l,o.date)&&l.subs) l.subs=l.subs.filter(sb=>!(sb.group===o.group&&sb.coach===o.pid)); }); });
+    const t0=todayStr(); changes.forEach(([gid,to])=>{ rm(DB.coachSwaps,x=>x.group===gid&&x.date>=t0&&x.coach===to); rm(DB.dayHelpers,x=>x.group===gid&&x.date>=t0&&x.coach===to); }); }
   changes.forEach(([gid,to])=>{ const g0=DB.groups.find(x=>x.id===gid); if(snap[gid]&&snap[gid]!==to){ g0.coachHist=g0.coachHist||[]; g0.coachHist.push({until:from,coach:snap[gid],changedAt:todayStr()}); } DB.athletes.filter(a=>a.group===gid).forEach(a=>{a.coach=to;}); });
   DB.coaches.forEach(x=>{x.groups=DB.groups.filter(g=>g.coach===x.id).map(g=>g.id);});
   save();
@@ -1997,15 +2006,15 @@ function assignCheck(){
   const cur=DB.groups.filter(g=>g.coach===id).map(g=>g.id);
   const hasRemoved=cur.some(i=>ids.indexOf(i)<0);
   document.getElementById('as_replBox').style.display=hasRemoved?'':'none';
-  const r=assignCoachGroups(id,ids,repl,true,from);
+  const clr=document.getElementById('as_clr'); const r=assignCoachGroups(id,ids,repl,true,from,!!(clr&&clr.checked));
   if(r.errors.length){res.className='grp-result bad';res.innerHTML='<ul class="ai-list">'+r.errors.map(x=>`<li>${escHtml(x)}</li>`).join('')+'</ul>';btn.disabled=true;return;}
-  if(r.conflicts.length){res.className='grp-result bad';res.innerHTML='<b>Çakışma var, kaydedilemez</b><ul class="ai-list">'+r.conflicts.slice(0,6).map(x=>`<li>${escHtml(x)}</li>`).join('')+'</ul>';btn.disabled=true;return;}
+  if(r.conflicts.length){res.className='grp-result bad';res.innerHTML='<b>Çakışma var, kaydedilemez</b><ul class="ai-list">'+r.conflicts.slice(0,6).map(x=>`<li>${escHtml(x)}</li>`).join('')+'</ul>'+(r.onlyOT?'<label class="chk" style="display:flex;margin-top:8px;"><input type="checkbox" id="as_clr" onchange="assignCheck()"> <span>Çakışan tek seferlik görevlendirmeleri kaldır ve atamayı yap</span></label>':'');btn.disabled=true;return;}
   if(!r.changed){res.className='grp-result';res.textContent='Değişiklik yapmadınız.';btn.disabled=true;return;}
-  res.className='grp-result good';res.innerHTML=`<b>Çakışma yok.</b> ${r.changed} grubun antrenörü değişecek.`;btn.disabled=false;
+  res.className='grp-result good';res.innerHTML=`<b>Çakışma yok.</b> ${r.changed} grubun antrenörü değişecek.`+(clr&&clr.checked?` <label class="chk" style="display:flex;margin-top:8px;"><input type="checkbox" id="as_clr" checked onchange="assignCheck()"> <span>${r.oneTimeN||0} tek seferlik görevlendirme kaldırılacak</span></label>`:'');btn.disabled=false;
 }
 function assignSubmit(){
-  const {ids,repl,from}=assignCollect();
-  const r=assignCoachGroups(window.__assignCoach,ids,repl,false,from);
+  const {ids,repl,from}=assignCollect(); const clr2=document.getElementById('as_clr');
+  const r=assignCoachGroups(window.__assignCoach,ids,repl,false,from,!!(clr2&&clr2.checked));
   if(!r.ok){assignCheck();return;}
   mgmtMsg='Grup ataması kaydedildi.'; closeDrawer(); if(route==='coaches') renderCoaches($('#content'));
 }
