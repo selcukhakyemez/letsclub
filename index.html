@@ -4816,7 +4816,8 @@ function cpSave(f,editId){
   if(!events.length) e.push('En az bir yarış branşı seçin.');
   const old=editId?DB.competitions.find(x=>x.id===editId):null; if(editId&&!old) e.push('Yarışma bulunamadı.');
   if(e.length) return {ok:false,errors:e};
-  const rec={name,date:f.date,city,pool:f.pool,deadline:f.deadline||'',events};
+  if(f.endDate&&(!cDateOk(f.endDate)||f.endDate<f.date)) return {ok:false,errors:['Bitiş tarihi yarış tarihinden önce olamaz.']};
+  const rec={name,date:f.date,city,pool:f.pool,deadline:f.deadline||'',events}; if(f.endDate&&f.endDate>f.date) rec.endDate=f.endDate; else if(old) delete old.endDate;
   if(old){ Object.assign(old,rec); DB.compEntries.filter(x=>x.comp===old.id).forEach(en=>{ DB.records.forEach(r=>{ if(r.comp===old.id&&r.id.indexOf('rec_ce_'+en.id+'_')===0){ r.date=old.date; r.note=(old.name+(((en.results||{})[r.event]||{}).rank?' · '+en.results[r.event].rank+'. sıra':'')).slice(0,100); } }); }); }
   else DB.competitions.push(Object.assign({id:cUid('cmp')},rec));
   save(); return {ok:true,errors:[]};
@@ -4875,6 +4876,7 @@ function cpForm(editId){
   openDrawerHtml(`<div class="drawer-head"><div style="font-weight:800;font-size:16px;">${cm?'Yarışmayı düzenle':'Yeni yarışma'}</div><button class="close-x" onclick="closeDrawer()">✕</button></div>
   <div class="drawer-body" style="padding-top:12px;"><div class="field"><label for="cp_name">Yarışma adı</label><input id="cp_name" maxlength="80" value="${escHtml(cm?cm.name:'')}"></div>
   <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;"><div class="field"><label for="cp_date">Tarih</label><input type="date" id="cp_date" value="${cm?cm.date:''}"></div>
+  <div class="field"><label for="cp_end">Bitiş tarihi (çok günlüyse)</label><input type="date" id="cp_end" value="${cm?cm.endDate||'':''}"></div>
   <div class="field"><label for="cp_dl">Son başvuru</label><input type="date" id="cp_dl" value="${cm?cm.deadline||'':''}"></div>
   <div class="field"><label for="cp_city">Şehir</label><input id="cp_city" maxlength="40" value="${escHtml(cm?cm.city:'')}"></div>
   <div class="field"><label for="cp_pool">Havuz boyu</label><select id="cp_pool">${cOpt(CP_POOLS.map(x=>[x,x]),cm?cm.pool:'25m')}</select></div></div>
@@ -4883,7 +4885,7 @@ function cpForm(editId){
   <div style="display:flex;gap:10px;flex-wrap:wrap;"><button class="btn primary" onclick="cpSaveUi()">Kaydet</button>${cm?`<button class="btn danger" onclick="cpDeleteUi('${cm.id}')">Yarışmayı sil</button>`:''}</div></div>`);
 }
 function cpSaveUi(){
-  const r=cpSave({name:cV('cp_name'),date:cV('cp_date'),deadline:cV('cp_dl'),city:cV('cp_city'),pool:cV('cp_pool'),events:$$('.cp_ev').filter(x=>x.checked).map(x=>x.value)},window.__cpEdit);
+  const r=cpSave({name:cV('cp_name'),date:cV('cp_date'),endDate:cV('cp_end'),deadline:cV('cp_dl'),city:cV('cp_city'),pool:cV('cp_pool'),events:$$('.cp_ev').filter(x=>x.checked).map(x=>x.value)},window.__cpEdit);
   if(!r.ok){ const el=document.getElementById('cp_res'); el.style.display='block'; el.textContent=r.errors.join(' '); return; }
   closeDrawer(); cSet('cp','Yarışma kaydedildi.',''); renderCompetitions($('#content'));
 }
@@ -4948,9 +4950,9 @@ function renderCompetitions(c){
   const cms=DB.competitions.slice().sort((a,b)=>String(a.date).localeCompare(String(b.date)));
   c.innerHTML=`${cTake('cp')}<div class="section-title" style="margin-top:0;">Yarışma Takvimi ${adm?'<button class="btn primary sm" style="margin-left:10px;" onclick="cpForm()">+ Yeni yarışma</button>':''}</div>
   <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(280px,1fr));">
-  ${cms.map(cm=>{ const ents=cpEntriesOf(cm.id); const open=cpDeadlineOpen(cm); const past=cm.date<todayStr();
+  ${cms.map(cm=>{ const ents=cpEntriesOf(cm.id); const open=cpDeadlineOpen(cm); const past=(cm.endDate||cm.date)<todayStr();
     return `<div class="card"><div style="display:flex;justify-content:space-between;gap:8px;"><b>${escHtml(cm.name)}</b>${past?'<span class="badge grey">Geçti</span>':open?'<span class="badge green">Başvuru açık</span>':'<span class="badge red">Başvuru kapandı</span>'}</div>
-    <div style="font-size:12.5px;color:var(--muted);margin-top:6px;">${escHtml(fmtDate(cm.date))} · ${escHtml(cm.city||'')} · ${escHtml(cm.pool)} havuz</div>
+    <div style="font-size:12.5px;color:var(--muted);margin-top:6px;">${escHtml(fmtDate(cm.date))}${cm.endDate&&cm.endDate>cm.date?' – '+escHtml(fmtDate(cm.endDate)):''} · ${escHtml(cm.city||'')} · ${escHtml(cm.pool)} havuz</div>
     ${cm.deadline?`<div style="font-size:11.5px;color:var(--red);margin-top:6px;">Son başvuru: ${escHtml(fmtDate(cm.deadline))}</div>`:''}
     <div style="font-size:11.5px;color:var(--muted);margin-top:6px;">Branşlar: ${cpOffered(cm).map(escHtml).join(', ')}</div>
     ${adm?`<div style="margin-top:8px;font-size:12.5px;">${ents.length} sporcu · ${ents.filter(e=>e.status==='Başvuru').length} başvuru onay bekliyor</div>`:''}
@@ -12796,6 +12798,50 @@ function payExtSync(force){ const box=document.getElementById('py_extbox'),cb=do
     payExtSync(true); }catch(e){ console.error(e); } }; }
 { const o=paySubmit; paySubmit=function(){ try{ const box=document.getElementById('py_extbox'),cb=document.getElementById('py_ext'); window.__payExt=(box&&box.style.display!=='none'&&cb)?!!cb.checked:null; }catch(e){ window.__payExt=null; } const r=o.apply(this,arguments); window.__payExt=null; return r; }; }
 { const o=markPaidDo; markPaidDo=function(){ window.__payExt=true; try{ return o.apply(this,arguments); } finally{ window.__payExt=null; } }; }
+
+/* ============ YARIŞ TAKVİMİ: TOPLU EKLE (federasyon takviminden kopyala-yapıştır) ============ */
+const CPI_MON={ocak:1,subat:2,'şubat':2,mart:3,nisan:4,mayis:5,'mayıs':5,haziran:6,temmuz:7,agustos:8,'ağustos':8,eylul:9,'eylül':9,ekim:10,kasim:11,'kasım':11,aralik:12,'aralık':12};
+const CPI_DEF_EV=['50 Serbest','100 Serbest','50 Sırt','50 Kurbağalama','50 Kelebek'];
+function cpiPad(n){ return String(n).padStart(2,'0'); }
+function cpiYmd(y,m,d){ if(!(y>=2000&&y<=2100&&m>=1&&m<=12&&d>=1&&d<=31)) return ''; const s=y+'-'+cpiPad(m)+'-'+cpiPad(d); return (typeof ymd==='function'&&typeof parseYmd==='function'&&ymd(parseYmd(s))!==s)?'':s; }
+function cpiDate(t){ t=String(t||'').trim().toLocaleLowerCase('tr'); if(!t) return null; let m;
+  if((m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(t))){ const a=cpiYmd(+m[1],+m[2],+m[3]); return a?{start:a,end:''}:null; }
+  if((m=/^(\d{1,2})\s*[-–]\s*(\d{1,2})[.\/](\d{1,2})[.\/](\d{4})$/.exec(t))){ const a=cpiYmd(+m[4],+m[3],+m[1]),b=cpiYmd(+m[4],+m[3],+m[2]); return a&&b&&b>=a?{start:a,end:b>a?b:''}:null; }
+  if((m=/^(\d{1,2})[.\/](\d{1,2})[.\/](\d{4})(?:\s*[-–]\s*(\d{1,2})[.\/](\d{1,2})[.\/](\d{4}))?$/.exec(t))){ const a=cpiYmd(+m[3],+m[2],+m[1]); const b=m[4]?cpiYmd(+m[6],+m[5],+m[4]):''; return a&&(!m[4]||b)&&(!b||b>=a)?{start:a,end:b&&b>a?b:''}:null; }
+  if((m=/^(\d{1,2})\s*[-–]\s*(\d{1,2})\s+([a-zçğıöşü]+)\s+(\d{4})$/.exec(t))&&CPI_MON[m[3]]){ const a=cpiYmd(+m[4],CPI_MON[m[3]],+m[1]),b=cpiYmd(+m[4],CPI_MON[m[3]],+m[2]); return a&&b&&b>=a?{start:a,end:b>a?b:''}:null; }
+  if((m=/^(\d{1,2})\s+([a-zçğıöşü]+)\s*[-–]\s*(\d{1,2})\s+([a-zçğıöşü]+)\s+(\d{4})$/.exec(t))&&CPI_MON[m[2]]&&CPI_MON[m[4]]){ const a=cpiYmd(+m[5],CPI_MON[m[2]],+m[1]),b=cpiYmd(+m[5],CPI_MON[m[4]],+m[3]); return a&&b&&b>=a?{start:a,end:b>a?b:''}:null; }
+  if((m=/^(\d{1,2})\s+([a-zçğıöşü]+)\s+(\d{4})\s*[-–]\s*(\d{1,2})\s+([a-zçğıöşü]+)\s+(\d{4})$/.exec(t))&&CPI_MON[m[2]]&&CPI_MON[m[5]]){ const a=cpiYmd(+m[3],CPI_MON[m[2]],+m[1]),b=cpiYmd(+m[6],CPI_MON[m[5]],+m[4]); return a&&b&&b>=a?{start:a,end:b>a?b:''}:null; }
+  if((m=/^(\d{1,2})\s+([a-zçğıöşü]+)\s+(\d{4})$/.exec(t))&&CPI_MON[m[2]]){ const a=cpiYmd(+m[3],CPI_MON[m[2]],+m[1]); return a?{start:a,end:''}:null; }
+  return null; }
+function cpiPool(t){ t=String(t||'').toLocaleLowerCase('tr').replace(/\s/g,''); if(/^(25|25m|kısa|kisa|kısakulvar|kisakulvar)$/.test(t)) return '25m'; if(/^(50|50m|uzun|uzunkulvar)$/.test(t)) return '50m'; return ''; }
+function cpiParse(text){
+  cEnsure(); const rows=[]; String(text||'').split(/\r?\n/).forEach((ln,i)=>{ ln=ln.trim(); if(!ln) return; if(/^(tarih|date)\b/i.test(ln)&&/ad|yarış|yaris/i.test(ln)) return;
+    const sep=ln.indexOf('\t')>-1?'\t':ln.indexOf(';')>-1?';':'|'; const c=ln.split(sep).map(x=>x.trim());
+    const r={line:i+1,raw:ln,errors:[],warn:[]}; const d=cpiDate(c[0]); const name=(c[1]||'').trim(); const city=(c[2]||'').trim(); const pool=cpiPool(c[3]); const dl=c[4]?cpiDate(c[4]):null;
+    if(!d) r.errors.push('Tarih okunamadı ('+(c[0]||'boş')+')'); if(name.length<3||name.length>80) r.errors.push('Ad 3-80 karakter olmalı'); if(city.length>40) r.errors.push('Şehir çok uzun');
+    if(c[3]&&!pool) r.errors.push('Havuz boyu 25/50 veya kısa/uzun olmalı'); if(c[4]&&!dl) r.errors.push('Son başvuru tarihi okunamadı'); if(d&&dl&&dl.start>d.start) r.errors.push('Son başvuru yarıştan sonra olamaz');
+    if(d&&name&&DB.competitions.some(x=>x.date===d.start&&String(x.name).trim().toLocaleLowerCase('tr')===name.toLocaleLowerCase('tr'))) r.errors.push('Zaten kayıtlı (aynı ad ve tarih)');
+    if(d&&!r.errors.length&&rows.some(x=>x.ok&&x.rec.date===d.start&&x.rec.name.toLocaleLowerCase('tr')===name.toLocaleLowerCase('tr'))) r.errors.push('Listede tekrar');
+    if(!c[3]) r.warn.push('Havuz boyu boş: 25m varsayıldı'); if(!c[4]) r.warn.push('Son başvuru yok');
+    r.ok=!r.errors.length; if(r.ok) r.rec={name,date:d.start,endDate:d.end||'',city,pool:pool||'25m',deadline:dl?dl.start:'',events:CPI_DEF_EV.slice()};
+    rows.push(r); });
+  return rows; }
+function cpiOpen(){ if(role!=='admin') return; window.__cpiRows=null;
+  openDrawerHtml(`<div class="drawer-head"><div><div style="font-weight:800;font-size:16px;">Yarışları toplu ekle</div><div style="font-size:12.5px;color:var(--muted);">Federasyon takviminden kopyalayıp yapıştırın. Veliye veya sporcuya bildirim gitmez.</div></div><button class="close-x" onclick="closeDrawer()">✕</button></div>
+  <div class="drawer-body" style="padding-top:12px;">
+  <div style="font-size:12.5px;margin-bottom:6px;">Her satıra bir yarış. Sütunlar <b>;</b> veya sekme ile ayrılır:<br><code>Tarih ; Yarışma adı ; Şehir ; Havuz (25/50 veya kısa/uzun) ; Son başvuru (isteğe bağlı)</code></div>
+  <div style="font-size:12px;color:var(--muted);margin-bottom:6px;">Tarih örnekleri: 19-23 Mayıs 2026 · 14.03.2026 · 13-15.03.2026 · 2026-05-19. Çok günlü yarışta ilk gün tarih, son gün bitiş olur. Branşlar varsayılan gelir, sonra kart üzerinden Düzenle ile değiştirirsiniz.</div>
+  <textarea id="cpi_t" rows="9" style="width:100%;font-family:monospace;font-size:12.5px;" placeholder="19-23 Mayıs 2026; Türkiye Kulüpler Arası Şampiyonası; Ankara; uzun; 05.05.2026"></textarea>
+  <div style="display:flex;gap:10px;margin:10px 0;"><button class="btn primary" onclick="cpiPreview()">Önizle</button><button class="btn" onclick="closeDrawer()">Vazgeç</button></div>
+  <div id="cpi_out"></div></div>`); }
+function cpiPreview(){ const rows=cpiParse(cV('cpi_t')); window.__cpiRows=rows; const out=document.getElementById('cpi_out'); if(!out) return;
+  if(!rows.length){ out.innerHTML='<div class="grp-result bad">Satır bulunamadı.</div>'; return; }
+  const ok=rows.filter(r=>r.ok).length;
+  out.innerHTML=`<div class="card" style="padding:0;overflow-x:auto;"><table><thead><tr><th></th><th>Tarih</th><th>Yarışma</th><th>Şehir</th><th>Havuz</th><th>Son başv.</th></tr></thead><tbody>${rows.map(r=>r.ok?`<tr><td>✅</td><td>${escHtml(fmtDate(r.rec.date))}${r.rec.endDate?' – '+escHtml(fmtDate(r.rec.endDate)):''}</td><td>${escHtml(r.rec.name)}${r.warn.length?`<div style="font-size:11px;color:var(--muted);">${r.warn.map(escHtml).join(' · ')}</div>`:''}</td><td>${escHtml(r.rec.city)}</td><td>${escHtml(r.rec.pool)}</td><td>${r.rec.deadline?escHtml(fmtDate(r.rec.deadline)):'—'}</td></tr>`:`<tr><td>⚠️</td><td colspan="5"><span style="color:var(--red);">Satır ${r.line}: ${r.errors.map(escHtml).join('; ')}</span><div style="font-size:11px;color:var(--muted);">${escHtml(r.raw)}</div></td></tr>`).join('')}</tbody></table></div>
+  <div style="margin-top:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;"><button class="btn primary" ${ok?'':'disabled'} onclick="cpiApply()">Geçerli ${ok} yarışı ekle</button><span style="font-size:12px;color:var(--muted);">${rows.length-ok?(rows.length-ok)+' satır atlanacak.':''}</span></div>`; }
+function cpiApply(){ if(role!=='admin') return; const rows=(window.__cpiRows||[]).filter(r=>r.ok); let n=0,bad=0; rows.forEach(r=>{ const x=cpSave(r.rec,null); if(x.ok) n++; else bad++; });
+  window.__cpiRows=null; closeDrawer(); cSet('cp',n+' yarış takvime eklendi.'+(bad?' '+bad+' satır eklenemedi.':''),''); if(route==='competitions') renderCompetitions($('#content')); }
+{ const o=renderCompetitions; renderCompetitions=function(c){ o.apply(this,arguments); try{ if(role!=='admin'||!c) return; const b=c.querySelector('.section-title button.btn.primary'); if(b&&!c.querySelector('#cpi_btn')) b.insertAdjacentHTML('afterend','<button id="cpi_btn" class="btn sm" style="margin-left:8px;" onclick="cpiOpen()">Toplu ekle</button>'); }catch(e){ console.error(e); } }; }
 
 /* ============ INIT ============ */
 boot();
