@@ -4804,6 +4804,9 @@ const CP_POOLS=['25m','50m'];
 function cpOffered(cm){ return Array.isArray(cm.events)&&cm.events.length?cm.events:TIME_EVENTS; }
 function cpDeadlineOpen(cm){ return !cm.deadline||cm.deadline>=todayStr(); }
 function cpEntriesOf(compId){ cEnsure(); return DB.compEntries.filter(e=>e.comp===compId&&(role==='admin'||canViewAthlete(e.athlete))); }
+function cpBirthYear(a){ const m=/^(\d{4})-/.exec(String(a&&a.dob||'')); return m?+m[1]:null; }
+function cpElig(cm,a){ if(!cm||cm.birthFrom==null&&cm.birthTo==null) return 'ok'; const y=cpBirthYear(a); if(y===null) return 'unknown'; return (y>=(cm.birthFrom||0)&&y<=(cm.birthTo||9999))?'ok':'no'; }
+function cpAgeTxt(cm){ return (cm.birthFrom||cm.birthTo)?(cm.birthFrom===cm.birthTo?cm.birthFrom+' doğumlu':cm.birthFrom+'–'+cm.birthTo+' doğumlular'):''; }
 function cpSave(f,editId){
   if(role!=='admin') return {ok:false,errors:['Yarışmayı yalnızca yönetici düzenler.']};
   const e=[]; const name=String(f.name||'').trim(), city=String(f.city||'').trim();
@@ -4816,8 +4819,12 @@ function cpSave(f,editId){
   if(!events.length) e.push('En az bir yarış branşı seçin.');
   const old=editId?DB.competitions.find(x=>x.id===editId):null; if(editId&&!old) e.push('Yarışma bulunamadı.');
   if(e.length) return {ok:false,errors:e};
+  const by1=f.birthFrom===''||f.birthFrom==null?null:parseInt(f.birthFrom,10), by2=f.birthTo===''||f.birthTo==null?null:parseInt(f.birthTo,10);
+  if((by1!==null&&!(by1>=1950&&by1<=2030))||(by2!==null&&!(by2>=1950&&by2<=2030))) return {ok:false,errors:['Doğum yılı 1950-2030 arasında olmalı.']};
+  if(by1!==null&&by2!==null&&by2<by1) return {ok:false,errors:['Son doğum yılı ilk doğum yılından küçük olamaz.']};
   if(f.endDate&&(!cDateOk(f.endDate)||f.endDate<f.date)) return {ok:false,errors:['Bitiş tarihi yarış tarihinden önce olamaz.']};
   const rec={name,date:f.date,city,pool:f.pool,deadline:f.deadline||'',events}; if(f.endDate&&f.endDate>f.date) rec.endDate=f.endDate; else if(old) delete old.endDate;
+  if(by1!==null||by2!==null){ rec.birthFrom=by1!==null?by1:by2; rec.birthTo=by2!==null?by2:by1; } else if(old){ delete old.birthFrom; delete old.birthTo; }
   if(old){ Object.assign(old,rec); DB.compEntries.filter(x=>x.comp===old.id).forEach(en=>{ DB.records.forEach(r=>{ if(r.comp===old.id&&r.id.indexOf('rec_ce_'+en.id+'_')===0){ r.date=old.date; r.note=(old.name+(((en.results||{})[r.event]||{}).rank?' · '+en.results[r.event].rank+'. sıra':'')).slice(0,100); } }); }); }
   else DB.competitions.push(Object.assign({id:cUid('cmp')},rec));
   save(); return {ok:true,errors:[]};
@@ -4841,6 +4848,7 @@ function cpApply(compId,athId,events){
   cEnsure(); const cm=DB.competitions.find(x=>x.id===compId), a=DB.athletes.find(x=>x.id===athId);
   if(!cm||!a||a.status!=='active'||!canRequestFor(athId)) return {ok:false,errors:['Başvuru yapılamadı.']};
   if(!cpDeadlineOpen(cm)) return {ok:false,errors:['Son başvuru tarihi geçti.']};
+  if(cpElig(cm,a)==='no') return {ok:false,errors:['Bu yarış '+cpAgeTxt(cm)+' içindir; sporcunun yaşı uymuyor.']};
   const ev=(events||[]).filter(x=>cpOffered(cm).indexOf(x)>-1); if(!ev.length) return {ok:false,errors:['En az bir branş seçin.']};
   const id='ce_'+compId+'_'+athId; if(DB.compEntries.some(e=>e.id===id)) return {ok:false,errors:['Bu sporcu için zaten başvuru var.']};
   DB.compEntries.push({id,comp:compId,athlete:athId,events:ev.slice(0,8),status:'Başvuru',applied:todayStr()}); save(); return {ok:true,id,errors:[]};
@@ -4878,6 +4886,8 @@ function cpForm(editId){
   <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;"><div class="field"><label for="cp_date">Tarih</label><input type="date" id="cp_date" value="${cm?cm.date:''}"></div>
   <div class="field"><label for="cp_end">Bitiş tarihi (çok günlüyse)</label><input type="date" id="cp_end" value="${cm?cm.endDate||'':''}"></div>
   <div class="field"><label for="cp_dl">Son başvuru</label><input type="date" id="cp_dl" value="${cm?cm.deadline||'':''}"></div>
+  <div class="field"><label for="cp_by1">Uygun doğum yılı (en eski)</label><input type="number" id="cp_by1" min="1950" max="2030" placeholder="örn. 2015" value="${cm&&cm.birthFrom?cm.birthFrom:''}"></div>
+  <div class="field"><label for="cp_by2">Uygun doğum yılı (en genç)</label><input type="number" id="cp_by2" min="1950" max="2030" placeholder="örn. 2017" value="${cm&&cm.birthTo?cm.birthTo:''}"></div>
   <div class="field"><label for="cp_city">Şehir</label><input id="cp_city" maxlength="40" value="${escHtml(cm?cm.city:'')}"></div>
   <div class="field"><label for="cp_pool">Havuz boyu</label><select id="cp_pool">${cOpt(CP_POOLS.map(x=>[x,x]),cm?cm.pool:'25m')}</select></div></div>
   <div class="field"><label>Yarış branşları</label><div class="chkrow">${TIME_EVENTS.map(x=>`<label class="chk"><input type="checkbox" class="cp_ev" value="${escHtml(x)}"${ev.indexOf(x)>-1?' checked':''}> ${escHtml(x)}</label>`).join('')}</div></div>
@@ -4885,7 +4895,7 @@ function cpForm(editId){
   <div style="display:flex;gap:10px;flex-wrap:wrap;"><button class="btn primary" onclick="cpSaveUi()">Kaydet</button>${cm?`<button class="btn danger" onclick="cpDeleteUi('${cm.id}')">Yarışmayı sil</button>`:''}</div></div>`);
 }
 function cpSaveUi(){
-  const r=cpSave({name:cV('cp_name'),date:cV('cp_date'),endDate:cV('cp_end'),deadline:cV('cp_dl'),city:cV('cp_city'),pool:cV('cp_pool'),events:$$('.cp_ev').filter(x=>x.checked).map(x=>x.value)},window.__cpEdit);
+  const r=cpSave({name:cV('cp_name'),date:cV('cp_date'),endDate:cV('cp_end'),birthFrom:cV('cp_by1'),birthTo:cV('cp_by2'),deadline:cV('cp_dl'),city:cV('cp_city'),pool:cV('cp_pool'),events:$$('.cp_ev').filter(x=>x.checked).map(x=>x.value)},window.__cpEdit);
   if(!r.ok){ const el=document.getElementById('cp_res'); el.style.display='block'; el.textContent=r.errors.join(' '); return; }
   closeDrawer(); cSet('cp','Yarışma kaydedildi.',''); renderCompetitions($('#content'));
 }
@@ -4902,10 +4912,16 @@ function cpManage(id){
     ${e.results?`<div style="font-size:12.5px;">${Object.keys(e.results).map(k=>escHtml(k)+': <b>'+(e.results[k].time!==undefined?escHtml(fmtTime(e.results[k].time)):'—')+'</b>'+(e.results[k].rank?' ('+e.results[k].rank+'.)':'')).join(' · ')}</div>`:''}
     <div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;">${e.status==='Başvuru'?`<button class="btn sm primary" onclick="cpApproveUi('${e.id}')">Onayla</button>`:''}<button class="btn sm" onclick="cpResultOpen('${e.id}')">Sonuç gir</button><button class="btn sm danger" onclick="cpEntryRemoveUi('${e.id}')">Çıkar</button></div></div>`).join('')||'<div class="empty">Henüz katılımcı yok</div>'}
   <div class="section-title">Sporcu ekle</div>
-  <div class="field"><label for="ce_ath">Sporcu</label><select id="ce_ath"><option value="">Seçin</option>${cOpt(cand.map(a=>[a.id,a.name]),'')}</select></div>
-  <div class="chkrow">${cpOffered(cm).map(x=>`<label class="chk"><input type="checkbox" class="ce_ev" value="${escHtml(x)}"> ${escHtml(x)}</label>`).join('')}</div>
+  ${(()=>{ const ok=cand.filter(a=>cpElig(cm,a)==='ok'), unk=cand.filter(a=>cpElig(cm,a)==='unknown'), no=cand.filter(a=>cpElig(cm,a)==='no'); const ageT=cpAgeTxt(cm); const ro=a=>{ const y=cpBirthYear(a), g=DB.groups.find(x=>x.id===a.group); return `<label class="chk cpm_row" data-n="${escHtml(a.name.toLocaleLowerCase('tr'))}" style="display:flex;margin-bottom:6px;"><input type="checkbox" class="cpm_a" value="${a.id}"> <span><b>${escHtml(a.name)}</b> <span style="color:var(--muted);font-size:12px;">${y?y+' doğumlu':'doğum tarihi yok'}${g?' · '+escHtml(g.name):''}</span></span></label>`; };
+    return `${ageT?`<div style="font-size:12.5px;margin-bottom:6px;">Bu yarış için uygun yaş: <b>${escHtml(ageT)}</b></div>`:'<div style="font-size:12px;color:var(--muted);margin-bottom:6px;">Bu yarışa yaş sınırı girilmemiş (herkes uygun). Sınır için yarışı "Düzenle"den doğum yılı girin.</div>'}
+    <div class="field" style="margin-bottom:8px;"><input id="cpm_q" placeholder="Sporcu ara…" oninput="cpmFilter()"></div>
+    <div style="font-weight:700;font-size:13px;margin:6px 0;">Uygun sporcular (${ok.length}) <button type="button" class="btn sm ghost" onclick="cpmAll(true)">Hepsini seç</button> <button type="button" class="btn sm ghost" onclick="cpmAll(false)">Temizle</button></div>
+    <div style="max-height:260px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:8px;">${ok.map(ro).join('')||'<div class="empty">Uygun sporcu yok</div>'}</div>
+    ${unk.length?`<details style="margin-top:8px;"><summary style="cursor:pointer;font-size:13px;">Doğum tarihi olmayanlar (${unk.length}) — yaşı kontrol edilemedi</summary><div style="padding:8px 0;">${unk.map(ro).join('')}</div></details>`:''}
+    ${no.length?`<details style="margin-top:8px;"><summary style="cursor:pointer;font-size:13px;">Yaşı uymayanlar (${no.length})</summary><div style="padding:8px 0;">${no.map(ro).join('')}</div></details>`:''}`; })()}
+  <div class="field" style="margin-top:10px;"><label>Branşlar (seçilenlerin hepsi için)</label><div class="chkrow">${cpOffered(cm).map(x=>`<label class="chk"><input type="checkbox" class="ce_ev" value="${escHtml(x)}"> ${escHtml(x)}</label>`).join('')}</div></div>
   <div id="ce_res" class="grp-result bad" style="display:none;"></div>
-  <div style="margin-top:10px;"><button class="btn primary" onclick="cpAddUi()">Ekle</button></div></div>`);
+  <div style="margin-top:10px;"><button class="btn primary" onclick="cpmAdd()">Seçilen sporcuları ekle</button></div></div>`);
 }
 function cpAddUi(){
   const r=cpEntryAdd(window.__cpManage,cV('ce_ath'),$$('.ce_ev').filter(x=>x.checked).map(x=>x.value),'Kayıtlı');
@@ -4933,12 +4949,12 @@ function cpResultSaveUi(){
 }
 function cpApplyOpen(compId){
   const cm=DB.competitions.find(x=>x.id===compId); if(!cm) return; window.__cpApply=compId;
-  const kids=visibleAthletes().filter(a=>a.status==='active'&&canRequestFor(a.id)&&!DB.compEntries.some(e=>e.id==='ce_'+compId+'_'+a.id));
+  const kids=visibleAthletes().filter(a=>a.status==='active'&&canRequestFor(a.id)&&cpElig(cm,a)!=='no'&&!DB.compEntries.some(e=>e.id==='ce_'+compId+'_'+a.id));
   openDrawerHtml(`<div class="drawer-head"><div style="font-weight:800;font-size:16px;">Başvuru: ${escHtml(cm.name)}</div><button class="close-x" onclick="closeDrawer()">✕</button></div>
   <div class="drawer-body" style="padding-top:12px;">${kids.length?`<div class="field"><label for="ca_ath">Sporcu</label><select id="ca_ath">${cOpt(kids.map(a=>[a.id,a.name]),'')}</select></div>
   <div class="field"><label>Branşlar</label><div class="chkrow">${cpOffered(cm).map(x=>`<label class="chk"><input type="checkbox" class="ca_ev" value="${escHtml(x)}"> ${escHtml(x)}</label>`).join('')}</div></div>
   <div id="ca_res" class="grp-result bad" style="display:none;"></div>
-  <button class="btn primary" onclick="cpApplyUi()">Başvuruyu gönder</button><div style="font-size:12px;color:var(--muted);margin-top:8px;">Başvurunuz yönetici onayından sonra kesinleşir.</div>`:'<div class="empty">Başvurabileceğiniz sporcu yok</div>'}</div>`);
+  <button class="btn primary" onclick="cpApplyUi()">Başvuruyu gönder</button><div style="font-size:12px;color:var(--muted);margin-top:8px;">Başvurunuz yönetici onayından sonra kesinleşir.</div>`:'<div class="empty">Başvurabileceğiniz sporcu yok'+(cpAgeTxt(cm)?' (bu yarış '+escHtml(cpAgeTxt(cm))+' içindir)':'')+'</div>'}</div>`);
 }
 function cpApplyUi(){
   const r=cpApply(window.__cpApply,cV('ca_ath'),$$('.ca_ev').filter(x=>x.checked).map(x=>x.value));
@@ -4954,7 +4970,7 @@ function renderCompetitions(c){
     return `<div class="card"><div style="display:flex;justify-content:space-between;gap:8px;"><b>${escHtml(cm.name)}</b>${past?'<span class="badge grey">Geçti</span>':open?'<span class="badge green">Başvuru açık</span>':'<span class="badge red">Başvuru kapandı</span>'}</div>
     <div style="font-size:12.5px;color:var(--muted);margin-top:6px;">${escHtml(fmtDate(cm.date))}${cm.endDate&&cm.endDate>cm.date?' – '+escHtml(fmtDate(cm.endDate)):''} · ${escHtml(cm.city||'')} · ${escHtml(cm.pool)} havuz</div>
     ${cm.deadline?`<div style="font-size:11.5px;color:var(--red);margin-top:6px;">Son başvuru: ${escHtml(fmtDate(cm.deadline))}</div>`:''}
-    <div style="font-size:11.5px;color:var(--muted);margin-top:6px;">Branşlar: ${cpOffered(cm).map(escHtml).join(', ')}</div>
+    ${cpAgeTxt(cm)?`<div style="font-size:11.5px;margin-top:6px;">Uygun yaş: <b>${escHtml(cpAgeTxt(cm))}</b></div>`:''}<div style="font-size:11.5px;color:var(--muted);margin-top:6px;">Branşlar: ${cpOffered(cm).map(escHtml).join(', ')}</div>
     ${adm?`<div style="margin-top:8px;font-size:12.5px;">${ents.length} sporcu · ${ents.filter(e=>e.status==='Başvuru').length} başvuru onay bekliyor</div>`:''}
     ${!adm&&ents.length?`<div style="margin-top:8px;">${ents.map(e=>`<div style="font-size:12.5px;">${escHtml(athleteName(e.athlete))}: ${cpEntBadge(e.status)} <span style="color:var(--muted);">${e.events.map(escHtml).join(', ')}</span>${role==='coach'&&e.status!=='Başvuru'&&cm.date<=todayStr()?` <button class="btn sm" style="padding:2px 8px;" onclick="cpResultOpen('${e.id}')">${e.results?'Sonucu düzenle':'Sonuç gir'}</button>`:''}${e.results?'<br><span style="font-size:12px;">'+Object.keys(e.results).map(k=>escHtml(k)+' <b>'+(e.results[k].time!==undefined?escHtml(fmtTime(e.results[k].time)):'—')+'</b>'+(e.results[k].rank?' ('+e.results[k].rank+'.)':'')).join(' · ')+'</span>':''}</div>`).join('')}</div>`:''}
     <div style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap;">${adm?`<button class="btn sm primary" onclick="cpManage('${cm.id}')">Katılımcılar</button><button class="btn sm" onclick="cpForm('${cm.id}')">Düzenle</button>`:''}${canApply&&open&&!past?`<button class="btn sm primary" onclick="cpApplyOpen('${cm.id}')">Başvur</button>`:''}</div></div>`; }).join('')||'<div class="card"><div class="empty">Yarışma yok</div></div>'}
@@ -12842,6 +12858,17 @@ function cpiPreview(){ const rows=cpiParse(cV('cpi_t')); window.__cpiRows=rows; 
 function cpiApply(){ if(role!=='admin') return; const rows=(window.__cpiRows||[]).filter(r=>r.ok); let n=0,bad=0; rows.forEach(r=>{ const x=cpSave(r.rec,null); if(x.ok) n++; else bad++; });
   window.__cpiRows=null; closeDrawer(); cSet('cp',n+' yarış takvime eklendi.'+(bad?' '+bad+' satır eklenemedi.':''),''); if(route==='competitions') renderCompetitions($('#content')); }
 { const o=renderCompetitions; renderCompetitions=function(c){ o.apply(this,arguments); try{ if(role!=='admin'||!c) return; const b=c.querySelector('.section-title button.btn.primary'); if(b&&!c.querySelector('#cpi_btn')) b.insertAdjacentHTML('afterend','<button id="cpi_btn" class="btn sm" style="margin-left:8px;" onclick="cpiOpen()">Toplu ekle</button>'); }catch(e){ console.error(e); } }; }
+
+/* ============ YARIŞ: yaşa göre sporcu seçimi (toplu ekleme) ============ */
+function cpmFilter(){ const q=(document.getElementById('cpm_q')||{}).value||''; const t=q.toLocaleLowerCase('tr').trim(); document.querySelectorAll('.cpm_row').forEach(r=>{ r.style.display=(!t||r.dataset.n.indexOf(t)>-1)?'flex':'none'; }); }
+function cpmAll(on){ const first=document.querySelector('.cpm_a'); const box=first?first.closest('div[style*="max-height"]'):null; (box?box.querySelectorAll('.cpm_a'):[]).forEach(c=>{ if(c.closest('.cpm_row').style.display!=='none') c.checked=!!on; }); }
+function cpmAdd(){ if(role!=='admin') return; const id=window.__cpManage; const ids=Array.from(document.querySelectorAll('.cpm_a')).filter(x=>x.checked).map(x=>x.value); const evs=$$('.ce_ev').filter(x=>x.checked).map(x=>x.value);
+  const el=document.getElementById('ce_res'); const err=m=>{ el.style.display='block'; el.textContent=m; };
+  if(!ids.length) return err('En az bir sporcu seçin.'); if(!evs.length) return err('En az bir branş seçin.');
+  const cm=DB.competitions.find(x=>x.id===id); const no=ids.filter(i=>cpElig(cm,DB.athletes.find(a=>a.id===i))==='no').length;
+  if(no&&!confirm(no+' sporcunun yaşı bu yarışa uymuyor. Yine de eklensin mi?')) return;
+  let n=0,bad=[]; ids.forEach(i=>{ const r=cpEntryAdd(id,i,evs,'Kayıtlı'); if(r.ok) n++; else bad.push(athleteName(i)+': '+r.errors.join(' ')); });
+  cSet('cp',n+' sporcu yarışa eklendi.'+(bad.length?' '+bad.length+' kayıt eklenemedi.':''),''); if(route==='competitions') renderCompetitions($('#content')); cpManage(id); }
 
 /* ============ INIT ============ */
 boot();
