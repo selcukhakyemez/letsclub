@@ -1213,7 +1213,7 @@ function showGroupMembers(gid){
 /* ============ DERS PROGRAMI + ÖZEL DERS TALEPLERİ ============ */
 const DAYTOKEN={Paz:0,Pzt:1,Sal:2,'Salı':2,'Çar':3,'Perş':4,Cum:5,Cmt:6};
 const DAYNAMES=['Pazartesi','Salı','Çarşamba','Perşembe','Cuma','Cumartesi','Pazar'];
-const PL_FIRST=9, PL_LAST=21.5; // özel ders başlangıç saatleri: 09:00 - 21:30, 30 dk adımlı (ders süresi 60 dk)
+var PL_FIRST=9, PL_LAST=21.5; const PL_DEF_FIRST=9, PL_DEF_LAST=21.5; // özel ders başlangıç saatleri: 09:00 - 21:30, 30 dk adımlı (ders süresi 60 dk)
 function plT(h){ const m=Math.round(Number(h)*60); return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0'); }
 function plRng(h){ return plT(h)+'-'+plT(Number(h)+1); }
 function plSetH(d,h){ d.setHours(Math.floor(h),Math.round((h%1)*60),0,0); return d; }
@@ -1365,7 +1365,7 @@ function plFamHtml(dates){
         grid+=`<div class="pt">${plT(h)}</div>`;
         dates.forEach(d=>{
           const ds=ymd(d); const when=new Date(d); plSetH(when,h); const k=ds+'|'+h;
-          if(when<=now) grid+='<div class="pcell past"></div>';
+          if(when<=now||!plHourOk(cur.id,ds,h)) grid+='<div class="pcell past"></div>';
           else if(coachBusyReason(coach.id,ds,h)) grid+='<div class="pcell busy">Dolu</div>';
           else if(athleteBusyReason(cur.id,ds,h)) grid+='<div class="pcell busy">Meşgul</div>';
           else if(cPlCapInfo(cPlPoolOfAth(cur.id),ds,h,null).full) grid+='<div class="pcell busy" title="Havuz kontenjanı dolu">Kontenjan dolu</div>';
@@ -12870,6 +12870,38 @@ function cpmAdd(){ if(role!=='admin') return; const id=window.__cpManage; const 
   if(no&&!confirm(no+' sporcunun yaşı bu yarışa uymuyor. Yine de eklensin mi?')) return;
   let n=0,bad=[]; ids.forEach(i=>{ const r=cpEntryAdd(id,i,evs,'Kayıtlı'); if(r.ok) n++; else bad.push(athleteName(i)+': '+r.errors.join(' ')); });
   cSet('cp',n+' sporcu yarışa eklendi.'+(bad.length?' '+bad.length+' kayıt eklenemedi.':''),''); if(route==='competitions') renderCompetitions($('#content')); cpManage(id); }
+
+/* ============ ÖZEL DERS SAAT ARALIĞI: havuz bazında (hafta içi / hafta sonu) ============ */
+function plPoolRange(pool,ds){ const pl=(DB.pools||[]).find(x=>x.name===pool); const we=(()=>{ const d=parseYmd(ds).getDay(); return d===0||d===6; })(); const c=pl&&pl.plHours; let r=null;
+  if(c){ r=we&&c.we&&c.we.from!=null?c.we:c.wd; }
+  if(!r||r.from==null||r.to==null) r={from:PL_DEF_FIRST,to:PL_DEF_LAST}; return {from:+r.from,to:+r.to,we}; }
+function plRecalcBounds(){ let a=PL_DEF_FIRST,b=PL_DEF_LAST; (DB.pools||[]).forEach(pl=>{ const c=pl.plHours; if(!c) return; ['wd','we'].forEach(k=>{ const r=c[k]; if(r&&r.from!=null&&r.to!=null){ if(+r.from<a) a=+r.from; if(+r.to>b) b=+r.to; } }); }); PL_FIRST=a; PL_LAST=b; }
+function plPoolOfAth(athId){ try{ const pk=pickPackage(athId); return pk&&pk.pool?pk.pool:''; }catch(e){ return ''; } }
+function plHourOk(athId,ds,h){ const pool=plPoolOfAth(athId); if(!pool) return true; const r=plPoolRange(pool,ds); return h>=r.from&&h<=r.to; }
+function plRangeMsg(pool,ds){ const r=plPoolRange(pool,ds); return pool+' havuzunda özel ders '+plT(r.from)+'–'+plT(r.to)+' arasında başlar'+(r.we?' (hafta sonu)':' (hafta içi)')+'.'; }
+function plPoolHourProblem(pool,ds,h){ if(!pool||!ds) return null; const r=plPoolRange(pool,ds); return (h<r.from||h>r.to)?plRangeMsg(pool,ds):null; }
+{ const o=plSlotProblem; plSlotProblem=function(athId,coachId,ds,h){ plRecalcBounds(); const bad=o.apply(this,arguments); if(bad) return bad; const pool=plPoolOfAth(athId); const m=plPoolHourProblem(pool,ds,h); return m?m.replace(/\.$/,''):null; }; }
+{ const o=cPlSessionAdd; cPlSessionAdd=function(athIds,ds,h,note,coachArg,poolArg){ plRecalcBounds(); if(role!=='admin'){ const hh=parseFloat(h); const pool=poolArg||plPoolOfAth((athIds||[])[0]); const m=plPoolHourProblem(pool,ds,hh); if(m) return {ok:false,errors:[m]}; } return o.apply(this,arguments); }; }
+{ const o=plEditApply; plEditApply=function(id,ds,h,coachArg,why){ plRecalcBounds(); if(role!=='admin'){ const p=(DB.privateLessons||[]).find(x=>x.id===id); const m=p?plPoolHourProblem(lessonPool(p),ds,parseFloat(h)):null; if(m) return {ok:false,errors:[m]}; } return o.apply(this,arguments); }; }
+function plhOpts(sel,blank){ let o=blank?`<option value="">${blank}</option>`:''; for(let h=6;h<=23.5;h+=0.5) o+=`<option value="${h}"${sel!=null&&+sel===h?' selected':''}>${plT(h)}</option>`; return o; }
+function plHoursCard(){ const pools=DB.pools||[]; if(!pools.length) return '';
+  return `<div class="card" style="margin-top:16px;"><div style="font-weight:800;margin-bottom:4px;">Özel ders saat aralığı (havuz bazında)</div><div style="font-size:12.5px;color:var(--muted);margin-bottom:10px;">Her havuz için dersin <b>başlangıç</b> saati sınırlarını belirleyin. Ders 1 saat sürer, buçuklu saatlere başlanabilir. Boş bırakılan havuzda varsayılan ${plT(PL_DEF_FIRST)}–${plT(PL_DEF_LAST)} geçerlidir. Veli, sporcu ve antrenör bu aralığın dışında özel ders talep edemez veya ekleyemez; yönetici istisna girebilir. Zaten planlı dersler değişmez.</div>
+  ${pools.map((pl,i)=>{ const c=pl.plHours||{}; const wd=c.wd||{}, we=c.we||{}; return `<div style="border-top:1px solid var(--line);padding:10px 0;"><b>${escHtml(pl.name)}</b>
+   <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-top:6px;">
+    <div class="field" style="margin:0;"><label>Hafta içi: en erken</label><select id="plh_${i}_wf">${plhOpts(wd.from,'Varsayılan')}</select></div>
+    <div class="field" style="margin:0;"><label>en geç başlangıç</label><select id="plh_${i}_wt">${plhOpts(wd.to,'Varsayılan')}</select></div>
+    <div class="field" style="margin:0;"><label>Hafta sonu: en erken</label><select id="plh_${i}_ef">${plhOpts(we.from,'Hafta içi ile aynı')}</select></div>
+    <div class="field" style="margin:0;"><label>en geç başlangıç</label><select id="plh_${i}_et">${plhOpts(we.to,'Hafta içi ile aynı')}</select></div>
+    <button class="btn sm primary" onclick="plhSave(${i})">Kaydet</button></div><div id="plh_${i}_m" style="font-size:12.5px;min-height:16px;margin-top:4px;"></div></div>`; }).join('')}</div>`; }
+function plhSave(i){ if(role!=='admin'||window.__asst||window.__accView) return; const pl=DB.pools[i]; if(!pl) return; const g=id=>(document.getElementById(id)||{}).value||''; const msg=document.getElementById('plh_'+i+'_m'); const bad=t=>{ if(msg){ msg.style.color='var(--red)'; msg.textContent=t; } };
+  const wf=g('plh_'+i+'_wf'),wt=g('plh_'+i+'_wt'),ef=g('plh_'+i+'_ef'),et=g('plh_'+i+'_et');
+  if((wf==='')!==(wt==='')) return bad('Hafta içi için en erken ve en geç saati birlikte seçin.'); if((ef==='')!==(et==='')) return bad('Hafta sonu için en erken ve en geç saati birlikte seçin.');
+  if(wf!==''&&+wt<+wf) return bad('Hafta içi: en geç saat, en erken saatten önce olamaz.'); if(ef!==''&&+et<+ef) return bad('Hafta sonu: en geç saat, en erken saatten önce olamaz.');
+  if(wf===''&&ef!=='') return bad('Hafta sonu için önce hafta içi aralığını girin.');
+  if(wf===''){ delete pl.plHours; } else { pl.plHours={wd:{from:+wf,to:+wt}}; if(ef!=='') pl.plHours.we={from:+ef,to:+et}; }
+  plRecalcBounds(); save(); if(msg){ msg.style.color='var(--green)'; msg.textContent=wf===''?'Varsayılana döndü.':'Kaydedildi.'; } }
+{ const o=renderFinance; renderFinance=function(c){ o.apply(this,arguments); try{ if(role==='admin'&&!window.__accView&&!window.__asst&&route==='pricing'&&finTab==='prices'&&c&&!c.querySelector('#plh_card')){ c.insertAdjacentHTML('beforeend','<div id="plh_card">'+plHoursCard()+'</div>'); } }catch(e){ console.error(e); } }; }
+{ const o=render; render=function(){ try{ plRecalcBounds(); }catch(e){} return o.apply(this,arguments); }; }
 
 /* ============ INIT ============ */
 boot();
