@@ -10293,6 +10293,7 @@ function dcDay(ds){
   return {swaps,helpers,cancels,leaves,total:swaps.length+helpers.length+cancels.length+leaves.length};
 }
 function dcMove(n){ dcSel.ds=fbAddDays(dcSel.ds||todayStr(),n); renderDayChanges($('#content')); }
+function dcMonth(n){ const cur=dcSel.ds||todayStr(); const y=+cur.slice(0,4), m=+cur.slice(5,7)-1+n; const d0=new Date(y,m,1); const ym=d0.getFullYear()+'-'+String(d0.getMonth()+1).padStart(2,'0'); const t=todayStr(); dcSel.ds=(t.slice(0,7)===ym)?t:ym+'-01'; renderDayChanges($('#content')); }
 function dcSet(ds){ dcSel.ds=ds; renderDayChanges($('#content')); try{ window.scrollTo(0,0); }catch(e){} }
 function renderDayChanges(c){
   if(role!=='admin'){ c.innerHTML='<div class="empty">Bu sayfa yöneticiye açıktır.</div>'; return; }
@@ -10304,7 +10305,7 @@ function renderDayChanges(c){
   const swapHtml=D.swaps.map(s=>{ const g=DB.groups.find(x=>x.id===s.group); return row(`${g?gl(g):''}<div style="margin-top:2px;"><b>${escHtml(coachName(s.orig))}</b> → <b>${escHtml(coachName(s.coach))}</b>${s.note?' <span style="color:var(--muted);font-size:12.5px;">· '+escHtml(s.note)+'</span>':''}</div>`); }).join('');
   const helpHtml=D.helpers.map(h=>{ const g=DB.groups.find(x=>x.id===h.group); return row(`${g?gl(g):''}<div style="margin-top:2px;">Yardımcı: <b>${escHtml(coachName(h.coach))}</b> <span style="color:var(--muted);font-size:12.5px;">· ana hoca ${escHtml(g?coachName(effCoach(g,ds)):'')}</span></div>`); }).join('');
   const canHtml=D.cancels.map(x=>{ const g=DB.groups.find(y=>y.id===x.group); return row(`${g?gl(g):''}<div style="margin-top:2px;"><span class="badge red">İptal</span> ${escHtml(x.reason||'')}${x.note?' · '+escHtml(x.note):''}</div>`); }).join('');
-  const days=[]; for(let i=-45;i<=7;i++){ const d=fbAddDays(t,i); const x=dcDay(d); if(x.total) days.push({d,x}); } days.sort((a,b)=>a.d<b.d?1:-1);
+  const days=[]; const ym=ds.slice(0,7); const mFirst=ym+'-01'; const mLast=(()=>{ const y=+ym.slice(0,4), m=+ym.slice(5,7); return ym+'-'+String(new Date(y,m,0).getDate()).padStart(2,'0'); })(); for(let d=mFirst; d<=mLast; d=fbAddDays(d,1)){ const x=dcDay(d); if(x.total) days.push({d,x}); } days.sort((a,b)=>a.d<b.d?1:-1); const mName=['Ocak','Şubat','Mart','Nisan','Mayıs','Haziran','Temmuz','Ağustos','Eylül','Ekim','Kasım','Aralık'][+ym.slice(5,7)-1]+' '+ym.slice(0,4);
   const hist=days.map(r=>`<tr style="cursor:pointer;${r.d===ds?'background:rgba(13,148,136,.10);':''}" onclick="dcSet('${r.d}')"><td>${escHtml(fmtDate(r.d))}${r.d===t?' <span class="badge green">Bugün</span>':''}</td><td class="n">${r.x.swaps.length||'—'}</td><td class="n">${r.x.helpers.length||'—'}</td><td class="n">${r.x.leaves.length||'—'}</td><td class="n">${r.x.cancels.length||'—'}</td></tr>`).join('');
   c.innerHTML=`<div class="card" style="margin-bottom:16px;display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;">
    <button class="btn" onclick="dcMove(-1)" aria-label="Önceki gün">‹</button>
@@ -10313,8 +10314,8 @@ function renderDayChanges(c){
    <button class="btn ghost" onclick="dcSet(todayStr())">Bugün</button></div>
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;">${kpi('İzinli hoca',D.leaves.length,1)}${kpi('Hoca değişimi',D.swaps.length)}${kpi('Yardımcı hoca',D.helpers.length)}${kpi('İptal edilen ders',D.cancels.length,1)}</div>
   ${sec('İzinli hocalar',leaveHtml,D.leaves.length)}${sec('Hoca değişiklikleri',swapHtml,D.swaps.length)}${sec('Yardımcı hoca atamaları',helpHtml,D.helpers.length)}${sec('İptal edilen dersler',canHtml,D.cancels.length)}
-  <div class="section-title">Gün gün değişiklikler (son 45 gün ve önümüzdeki hafta)</div>
-  ${days.length?`<div class="card" style="padding:0;overflow-x:auto;"><table><thead><tr><th>Gün</th><th class="n">Hoca değişimi</th><th class="n">Yardımcı</th><th class="n">İzinli</th><th class="n">İptal</th></tr></thead><tbody>${hist}</tbody></table></div><div style="font-size:12px;color:var(--muted);margin-top:6px;">Bir güne dokunarak o günün ayrıntısını açın. Daha eski günler için yukarıdan tarih seçin.</div>`:'<div class="card" style="color:var(--muted);">Bu aralıkta değişiklik kaydı yok.</div>'}`;
+  <div class="section-title" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">Gün gün değişiklikler — ${mName} <span style="display:inline-flex;gap:6px;"><button class="btn sm" onclick="dcMonth(-1)" aria-label="Önceki ay">‹ Önceki ay</button><button class="btn sm" onclick="dcMonth(1)" aria-label="Sonraki ay">Sonraki ay ›</button></span></div>
+  ${days.length?`<div class="card" style="padding:0;overflow-x:auto;"><table><thead><tr><th>Gün</th><th class="n">Hoca değişimi</th><th class="n">Yardımcı</th><th class="n">İzinli</th><th class="n">İptal</th></tr></thead><tbody>${hist}</tbody></table></div><div style="font-size:12px;color:var(--muted);margin-top:6px;">Bir güne dokunarak o günün ayrıntısını açın. Başka ay için yukarıdaki ay düğmelerini kullanın.</div>`:'<div class="card" style="color:var(--muted);">Bu ayda değişiklik kaydı yok.</div>'}`;
 }
 
 /* ============ ÖZEL DERS SPORCUSUNUN HAVUZUNU DEĞİŞTİRME (yönetici) ============ */
