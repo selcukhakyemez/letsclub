@@ -5050,7 +5050,7 @@ function renderDevReport(c){
    <div class="field" style="margin:0;min-width:200px;"><label for="dv_ath">Sporcu</label><select id="dv_ath" onchange="dvSel.ath=this.value;renderDevReport($('#content'))">${cOpt(list.map(a=>[a.id,a.name]),dvSel.ath)}</select></div>
    <div class="field" style="margin:0;"><label for="dv_per">Dönem</label><select id="dv_per" onchange="dvSel.months=Number(this.value);renderDevReport($('#content'))">${cOpt(DV_PERIODS.map(p=>[String(p[0]),p[1]]),String(dvSel.months))}</select></div>
    ${d?'<button class="btn primary" onclick="dvPrint()">Yazdır / PDF olarak kaydet</button>':''}</div>
-  ${canNote&&d?`<div class="card" style="margin-bottom:16px;"><div class="field" style="margin:0 0 8px;"><label for="dv_note">Antrenör değerlendirmesi (rapora yazılır; ${role==='admin'?'veli ve sporcu':'veli, sporcu ve yönetici'} görür)</label><textarea id="dv_note" rows="3" maxlength="1000">${escHtml(d.note?d.note.text:'')}</textarea></div><button class="btn sm" onclick="dvNoteUi()">Değerlendirmeyi kaydet</button></div>`:''}
+  ${canNote&&d?`<div class="card" style="margin-bottom:16px;"><div class="field" style="margin:0 0 8px;"><label for="dv_note">Antrenör değerlendirmesi (rapora yazılır; ${role==='admin'?'veli ve sporcu':'veli, sporcu ve yönetici'} görür)</label><div style="margin-bottom:6px;"><button type="button" class="btn sm" onclick="dvDraftFill('dv_note','${d.a.id}')">✨ Verilerden taslak oluştur</button> <span style="font-size:12px;color:var(--muted);">Taslağı okuyup düzenleyin, sonra kaydedin.</span></div><textarea id="dv_note" rows="3" maxlength="1000">${escHtml(d.note?d.note.text:'')}</textarea></div><button class="btn sm" onclick="dvNoteUi()">Değerlendirmeyi kaydet</button></div>`:''}
   ${d?`<div style="background:#fff;color:#111;border-radius:10px;padding:18px;overflow-x:auto;">${dvHtml(d)}</div><div class="note-banner" style="margin-top:12px;">“Yazdır / PDF olarak kaydet” düğmesine bastıktan sonra açılan pencerede yazıcı olarak <b>PDF olarak kaydet</b> seçeneğini seçin.</div>`:'<div class="card"><div class="empty">Rapor hazırlanacak aktif sporcu yok</div></div>'}`;
 }
 
@@ -10735,7 +10735,7 @@ function devPanel(id){
     <button class="btn primary" style="margin-top:10px;width:100%;" onclick="dpTime('${escHtml(id)}')">Süreyi kaydet</button>
     ${recs.length?`<div style="margin-top:10px;font-size:12.5px;color:var(--muted);">Son kayıtlar</div>${recs.map(r=>`<div style="display:flex;justify-content:space-between;font-size:13.5px;padding:3px 0;"><span>${escHtml(r.event)} · ${escHtml(fmtDate(r.date))}</span><b>${escHtml(fmtTime(r.time))}</b></div>`).join('')}`:''}</div>
    <div class="section-title">Antrenör değerlendirmesi</div><div class="card">
-    <textarea id="dp_note" rows="4" maxlength="1000" style="width:100%;box-sizing:border-box;" placeholder="Bu sporcunun gelişimi hakkında kısa bir değerlendirme...">${escHtml(note?note.text:'')}</textarea>
+    <div style="margin-bottom:6px;"><button type="button" class="btn sm" onclick="dvDraftFill('dp_note','${escHtml(id)}')">✨ Verilerden taslak oluştur</button> <span style="font-size:12px;color:var(--muted);">Taslağı okuyup düzenleyin, sonra kaydedin.</span></div><textarea id="dp_note" rows="4" maxlength="1000" style="width:100%;box-sizing:border-box;" placeholder="Bu sporcunun gelişimi hakkında kısa bir değerlendirme...">${escHtml(note?note.text:'')}</textarea>
     <div style="font-size:12px;color:var(--muted);margin:4px 0 8px;">${role==='admin'?'Veli ve sporcu':'Veli, sporcu ve yönetici'} görür.${note?' Son: '+escHtml(fmtDate(note.at))+' · '+escHtml(note.by):''}</div>
     <button class="btn primary" style="width:100%;" onclick="dpNote('${escHtml(id)}')">Değerlendirmeyi kaydet</button></div>
    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:16px;">
@@ -12902,6 +12902,41 @@ function plhSave(i){ if(role!=='admin'||window.__asst||window.__accView) return;
   plRecalcBounds(); save(); if(msg){ msg.style.color='var(--green)'; msg.textContent=wf===''?'Varsayılana döndü.':'Kaydedildi.'; } }
 { const o=renderFinance; renderFinance=function(c){ o.apply(this,arguments); try{ if(role==='admin'&&!window.__accView&&!window.__asst&&route==='pricing'&&finTab==='prices'&&c&&!c.querySelector('#plh_card')){ c.insertAdjacentHTML('beforeend','<div id="plh_card">'+plHoursCard()+'</div>'); } }catch(e){ console.error(e); } }; }
 { const o=render; render=function(){ try{ plRecalcBounds(); }catch(e){} return o.apply(this,arguments); }; }
+
+/* ============ ANTRENÖR DEĞERLENDİRMESİ: verilerden taslak yorum (kural tabanlı, antrenör düzenler) ============ */
+function dvFmtNum(n){ return String(Math.round(n*100)/100).replace('.',','); }
+function dvDraft(id){
+  const d3=dvBuild(id,3), d6=dvBuild(id,6); if(!d6) return null; const a=d6.a; const ad=(a.name||'').trim().split(/\s+/)[0]||'Sporcumuz';
+  const parts=[], focus=[]; let pos=0;
+  /* 1) Devam */
+  const r=d3&&d3.att&&d3.att.tot?d3.att.rate:null;
+  if(r!==null){ const pc=Math.round(r*100);
+    if(r>=0.85) pos++, parts.push(`${ad} derslere çok düzenli katılıyor (son 3 ayda %${pc} devam).`);
+    else if(r>=0.7) parts.push(`${ad}'in son 3 aydaki devamı %${pc}; genel olarak iyi, biraz daha düzenli katılım gelişimini hızlandıracaktır.`);
+    else { parts.push(`${ad}'in son 3 aydaki devamı %${pc}. Gelişimin sürmesi için derslere daha düzenli katılım önemli.`); focus.push('devam'); } }
+  /* 2) 1-5 değerlendirme */
+  const L=evList(id), cur=L[L.length-1], prev=L.length>1?L[L.length-2]:null;
+  if(cur){ const sc=EV_CRIT.map(c=>({k:c[0],n:c[1],v:Number(cur.scores[c[0]])})).filter(x=>x.v>=1&&x.v<=5);
+    if(sc.length){ const strong=sc.filter(x=>x.v>=4).sort((x,y)=>y.v-x.v).slice(0,2), weak=sc.filter(x=>x.v<=2||(x.v===3&&!sc.some(y=>y.v<3))).sort((x,y)=>x.v-y.v).slice(0,2).filter(x=>x.v<=3);
+      const low=(t)=>t.charAt(0).toLocaleLowerCase('tr')+t.slice(1);
+      if(strong.length){ pos++; } if(strong.length) parts.push(`Antrenman değerlendirmesinde ${strong.map(x=>low(x.n)).join(' ve ')} alanında güçlü (${strong.map(x=>x.v+'/5').join(', ')}).`);
+      if(weak.length&&weak.some(x=>x.v<=3)){ const w=weak.filter(x=>x.v<=3); parts.push(`${w.map(x=>x.n).join(' ve ')} alanında gelişime açık.`.replace(/^./,m=>m.toLocaleUpperCase('tr'))); w.forEach(x=>focus.push(low(x.n))); }
+      if(prev){ const avg=o=>{ const v=EV_CRIT.map(c=>Number(o.scores[c[0]])).filter(x=>x>=1&&x<=5); return v.length?v.reduce((p,q)=>p+q,0)/v.length:null; }; const a1=avg(cur),a0=avg(prev); if(a1!==null&&a0!==null){ if(a1-a0>=0.3) parts.push('Bir önceki değerlendirmeye göre genel ortalamasında yükseliş var.'); else if(a0-a1>=0.3) parts.push('Bir önceki değerlendirmeye göre genel ortalamasında düşüş var, bu konuya dikkat edeceğiz.'); } } } }
+  /* 3) Seviye */
+  if(d6.lv&&d6.lv.total){ if(d6.lv.complete) parts.push(`${a.level||'Mevcut'} seviyesinin tüm kriterlerini tamamladı${d6.lv.next?'; '+d6.lv.next+' seviyesine geçişe hazır görünüyor.':'.'}`); else parts.push(d6.lv.done?`${a.level||'Mevcut'} seviyesi kriterlerinin ${d6.lv.done}/${d6.lv.total} tanesini tamamladı.`:`${a.level||'Mevcut'} seviyesi kriterleri üzerinde çalışılıyor (${d6.lv.done}/${d6.lv.total}).`); if(d6.lv.complete) pos++; }
+  /* 4) Süreler */
+  const imp=(d6.prog||[]).filter(p=>p.diff!==null&&p.diff>0).sort((x,y)=>y.diff-x.diff).slice(0,2);
+  if(imp.length) pos++, parts.push('Son 6 ayda '+imp.map(p=>`${p.ev} süresini ${dvFmtNum(p.diff)} sn iyileştirdi (${fmtTime(p.last.time)})`).join(', ')+'.');
+  else if((d6.prog||[]).some(p=>p.diff!==null&&p.diff<0)) { const w=(d6.prog||[]).filter(p=>p.diff!==null&&p.diff<0)[0]; parts.push(`${w.ev} süresinde son dönemde geriye gidiş var; teknik ve antrenman planıyla toparlanmasını hedefliyoruz.`); focus.push(w.ev.toLocaleLowerCase('tr')); }
+  /* 5) Yarışma */
+  const cp=(d6.comps||[])[0]; if(cp){ const ks=Object.keys(cp.e.results||{}); const best=ks.map(k=>({k,r:cp.e.results[k]})).filter(x=>x.r&&x.r.rank).sort((x,y)=>x.r.rank-y.r.rank)[0]; if(best) parts.push(`${cp.cm.name} yarışmasında ${best.k} branşında ${best.r.rank}. oldu.`); else parts.push(`${cp.cm.name} yarışmasına katıldı.`); }
+  if(!parts.length) return null;
+  parts.push(focus.length?`Önümüzdeki dönemde ${focus.slice(0,2).join(' ve ')} üzerine çalışacağız.`:(pos?'Aynı istikrarla devam etmesini bekliyoruz, emeği için teşekkür ederiz.':'Gelişimini yakından takip etmeye devam edeceğiz.'));
+  let txt=parts.join(' '); while(txt.length>1000&&parts.length>2){ parts.splice(parts.length-2,1); txt=parts.join(' '); }
+  return txt.length>1000?txt.slice(0,997)+'…':txt; }
+function dvDraftFill(taId,athId){ if(!(role==='admin'||role==='coach')||!canViewAthlete(athId)) return; const ta=document.getElementById(taId); if(!ta) return;
+  const t=dvDraft(athId); if(!t){ alert('Taslak için yeterli veri yok (devam, değerlendirme, seviye, süre veya yarışma kaydı gerekir).'); return; }
+  if(ta.value.trim()&&!confirm('Kutudaki mevcut yazının yerine taslak yazılsın mı?')) return; ta.value=t; ta.focus(); }
 
 /* ============ INIT ============ */
 boot();
