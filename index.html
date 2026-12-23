@@ -12938,6 +12938,17 @@ function dvDraftFill(taId,athId){ if(!(role==='admin'||role==='coach')||!canView
   const t=dvDraft(athId); if(!t){ alert('Taslak için yeterli veri yok (devam, değerlendirme, seviye, süre veya yarışma kaydı gerekir).'); return; }
   if(ta.value.trim()&&!confirm('Kutudaki mevcut yazının yerine taslak yazılsın mı?')) return; ta.value=t; ta.focus(); }
 
+/* ---- Açık form/çekmece varken arka plan yenilemesi formu kapatmasın (ör. 2. sporcu kaydı) ---- */
+{ const _rl=sbReload; sbReload=async function(rerender,notice){
+    const open=()=>{ try{ return !!document.querySelector('.drawer.open'); }catch(e){ return false; } };
+    if(!rerender||!open()) return _rl.apply(this,arguments);
+    const r=await _rl.call(this,false,undefined);
+    if(!r) return r;
+    if(!open()){ render(); if(notice){ const c=document.getElementById('content'); if(c) c.insertAdjacentHTML('afterbegin','<div class="note-banner" style="background:var(--red-light);color:var(--red);">'+escHtml(notice)+'</div>'); } return r; }
+    window.__sbPendRender={notice:notice||''};
+    return r; }; }
+{ const _cd2=closeDrawer; closeDrawer=function(){ const r=_cd2.apply(this,arguments); const p=window.__sbPendRender; if(p){ window.__sbPendRender=null; setTimeout(()=>{ try{ if(document.querySelector('.drawer.open')) { window.__sbPendRender=p; return; } render(); if(p.notice){ const c=document.getElementById('content'); if(c) c.insertAdjacentHTML('afterbegin','<div class="note-banner" style="background:var(--red-light);color:var(--red);">'+escHtml(p.notice)+'</div>'); } }catch(e){ console.error(e); } },0); } return r; }; }
+
 /* ============ INIT ============ */
 boot();
 </script>
