@@ -796,7 +796,7 @@ function openAthleteBase(id){
   const g=DB.groups.find(x=>x.id===a.group);
   const parentsList=a.parents.map(pid=>DB.parents.find(p=>p.id===pid)).filter(Boolean).filter(p=>role!=='parent'||p.id===DB.currentUser.parentId);
   const pays=canSeeFinance()?DB.payments.filter(p=>p.athlete===id):[];
-  const recs=DB.records.filter(r=>r.athlete===id);
+  const recs=DB.records.filter(r=>r.athlete===id&&r.event!=='T30');
   const notesKey='notes_'+id;
   let tabs=[
     ['genel','Genel'],['veli','Veli'],['grup','Grup & Yoklama'],['gelisim','Gelişim'],['odeme','Ödeme'],['lisans','Lisans']
@@ -3312,7 +3312,7 @@ function aiRisk(a,withFinance){
 }
 function aiProgress(id){
   const by={};
-  DB.records.filter(r=>r.athlete===id).forEach(r=>{(by[r.event]=by[r.event]||[]).push(r);});
+  DB.records.filter(r=>r.athlete===id&&r.event!=='T30').forEach(r=>{(by[r.event]=by[r.event]||[]).push(r);});
   return Object.keys(by).map(ev=>{
     const arr=by[ev].slice().sort((x,y)=>new Date(x.date)-new Date(y.date));
     const first=arr[0].time,last=arr[arr.length-1].time;
@@ -4323,7 +4323,7 @@ function renderMakeups(c){
 }
 
 /* ---------- SÜRE & REKOR (records koleksiyonu) ---------- */
-const TIME_EVENTS=['50 Serbest','100 Serbest','200 Serbest','400 Serbest','50 Sırt','100 Sırt','200 Sırt','50 Kurbağalama','100 Kurbağalama','200 Kurbağalama','50 Kelebek','100 Kelebek','200 Kelebek','200 IM','400 IM'];
+const TIME_EVENTS=['50 Serbest','100 Serbest','200 Serbest','400 Serbest','50 Sırt','100 Sırt','200 Sırt','50 Kurbağalama','100 Kurbağalama','200 Kurbağalama','50 Kelebek','100 Kelebek','200 Kelebek','200 IM','400 IM','25 Serbest','25 Sırt','25 Kurbağalama','25 Kelebek'];
 const TIME_TYPES=['Test','Yarışma'];
 function recEnsureIds(){ (DB.records||[]).forEach((r,i)=>{ if(!r.id) r.id='rec_leg'+i; }); }
 function parseSwimTime(v){
@@ -5004,7 +5004,7 @@ function dvBuild(id,months){
     const present=(cnt['Katıldı']||0)+(cnt['Geç geldi']||0)+(cnt['Telafi']||0);
     att={cnt,tot,present,rate:tot?present/tot:null};
   }
-  const recs=(DB.records||[]).filter(r=>r.athlete===id).sort((x,y)=>String(x.date).localeCompare(String(y.date)));
+  const recs=(DB.records||[]).filter(r=>r.athlete===id&&r.event!=='T30').sort((x,y)=>String(x.date).localeCompare(String(y.date)));
   const events={}; recs.forEach(r=>{ (events[r.event]=events[r.event]||[]).push(r); });
   const prog=Object.keys(events).map(ev=>{ const all=events[ev]; const per=all.filter(r=>(!from||r.date>=from)&&r.date<=to); const best=Math.min(...all.map(r=>r.time));
     const first=per[0], last=per[per.length-1]; return {ev,all,per,best,first,last,diff:first&&last&&per.length>1?first.time-last.time:null}; }).filter(x=>x.per.length);
@@ -5507,7 +5507,7 @@ function cSeed(d){
   d.discounts=[{id:'ds_sibling',rule:'sibling',pct2:10,pct3:15}];
   d.compEntries=[{id:'ce_cmp1_a1',comp:'cmp1',athlete:'a1',events:['50 Serbest'],status:'Kayıtlı',applied:t},{id:'ce_cmp2_a5',comp:'cmp2',athlete:'a5',events:['200 IM'],status:'Başvuru',applied:t}];
   (d.tickets||[]).forEach(x=>{ x.category=x.category||'Talep'; x.replies=x.replies||[]; x.body=x.body||''; x.updatedAt=x.updatedAt||x.date; });
-  (d.competitions||[]).forEach(cm=>{ if(!cm.events) cm.events=TIME_EVENTS.slice(0,5).concat(['200 IM']); });
+  (d.competitions||[]).forEach(cm=>{ if(!cm.events) cm.events=['50 Serbest','100 Serbest','200 Serbest','400 Serbest','50 Sırt'].concat(['200 IM']); });
 }
 
 /* ---------- 9) ANTRENÖR PUANTAJ / BORDRO ÖZETİ (yalnızca yönetici) ---------- */
@@ -10143,7 +10143,7 @@ function famPkgHtml(k){
     return `<div style="margin-bottom:8px;"><div style="display:flex;justify-content:space-between;font-size:13.5px;"><span>Özel ders paketi (${pk.hours} saat)</span><b>${left>0?left+' ders kaldı':'Paket bitti'}</b></div><div class="progress"><div style="width:${pct}%;background:${left===0?'var(--red,#dc2626)':'var(--aqua)'};"></div></div><div style="font-size:12px;color:var(--muted);margin-top:3px;">${used} ders kullanıldı / planlandı</div></div>`; }).join('');
 }
 function famRecHtml(k){
-  const recs=(DB.records||[]).filter(r=>r.athlete===k.id&&Number(r.time)>0); if(!recs.length) return '<div style="font-size:13px;color:var(--muted);">Henüz süre kaydı yok.</div>';
+  const recs=(DB.records||[]).filter(r=>r.athlete===k.id&&r.event!=='T30'&&Number(r.time)>0); if(!recs.length) return '<div style="font-size:13px;color:var(--muted);">Henüz süre kaydı yok.</div>';
   const by={}; recs.forEach(r=>{ (by[r.event]=by[r.event]||[]).push(r); });
   const evs=Object.keys(by).map(ev=>{ const a=by[ev].slice().sort((x,y)=>String(x.date).localeCompare(String(y.date))); const best=Math.min(...a.map(r=>r.time)); const last=a[a.length-1]; const first=a[0]; return {ev,best,last,n:a.length,pb:last.time===best&&a.length>1,gain:a.length>1?first.time-last.time:0,lastDate:last.date}; }).sort((x,y)=>String(y.lastDate).localeCompare(String(x.lastDate))).slice(0,4);
   return evs.map(e=>`<div style="display:flex;justify-content:space-between;gap:8px;font-size:13.5px;padding:5px 0;border-bottom:1px solid var(--line);"><span><b>${escHtml(e.ev)}</b>${e.pb?' <span class="badge green">Yeni rekor 🏅</span>':''}</span><span>🏅 ${escHtml(fmtTime(e.best))} <span style="color:var(--muted);font-size:12px;">· son ${escHtml(fmtTime(e.last.time))}${e.gain>0?' · '+escHtml(fmtTime(e.gain))+' gelişim':''}</span></span></div>`).join('');
@@ -10595,7 +10595,7 @@ function efCalcAll(to,fastDays,slowDays){
     if(ath.length>=5&&(hasLog||hasRec||hasEv)){ const parts=[]; const ids=new Set(ath.map(a=>a.id));
       if(hasLog){ const up=isl.filter(x=>!x.base&&x.up&&x.coach===id&&x.at>=sFrom&&x.at<=to).length; parts.push({w:.4,v:Math.min(100,up/ath.length/0.05*100),raw:up+' geçiş'}); }
       if(hasEv){ const done=new Set((DB.athEvals||[]).filter(x=>x.by===id&&x.date>=sFrom&&x.date<=to&&ids.has(x.athlete)).map(x=>x.athlete)).size; parts.push({w:.3,v:Math.min(100,done/ath.length/0.35*100),raw:done+'/'+ath.length+' değerlendirme'}); }
-      if(hasRec){ let imp=0; const rec=DB.records.filter(x=>ids.has(x.athlete)); rec.filter(x=>x.date>=sFrom&&x.date<=to).forEach(x=>{ const tm=parseFloat(x.time); if(!(tm>0)) return; if(rec.some(y=>y.athlete===x.athlete&&y.event===x.event&&y.date<x.date&&parseFloat(y.time)>tm)) imp++; }); parts.push({w:.3,v:Math.min(100,imp/ath.length/0.1*100),raw:imp+' iyileşme'}); }
+      if(hasRec){ let imp=0; const rec=DB.records.filter(x=>ids.has(x.athlete)&&x.event!=='T30'); rec.filter(x=>x.date>=sFrom&&x.date<=to).forEach(x=>{ const tm=parseFloat(x.time); if(!(tm>0)) return; if(rec.some(y=>y.athlete===x.athlete&&y.event===x.event&&y.date<x.date&&parseFloat(y.time)>tm)) imp++; }); parts.push({w:.3,v:Math.min(100,imp/ath.length/0.1*100),raw:imp+' iyileşme'}); }
       const sw=parts.reduce((a,p)=>a+p.w,0); c.grow={v:parts.reduce((a,p)=>a+p.v*p.w,0)/sw,raw:parts.map(p=>p.raw).join(' · ')}; } else c.grow=null;
     let tw=0,ts=0; Object.keys(EF_DEF).forEach(k=>{ if(c[k]){ const w=Number(cfg.w[k])||0; tw+=w; ts+=c[k].v*w; } });
     out[id]={c,total:(c.load&&tw>0)?Math.round(ts/tw):null};
@@ -10712,7 +10712,7 @@ function dpPending(a){ return (DB.changeRequests||[]).some(r=>r.type==='athlete_
 function devPanel(id){
   if(!(role==='admin'||role==='coach')||!canViewAthlete(id)) return; const a=DB.athletes.find(x=>x.id===id); if(!a) return; cEnsure();
   const p=lvProgress(id), pc=p&&p.total?Math.round(p.done/p.total*100):0, note=dvNoteOf(id);
-  const recs=(DB.records||[]).filter(r=>r.athlete===id).slice().sort((x,y)=>String(y.date).localeCompare(String(x.date))||0).slice(0,4);
+  const recs=(DB.records||[]).filter(r=>r.athlete===id&&r.event!=='T30').slice().sort((x,y)=>String(y.date).localeCompare(String(x.date))||0).slice(0,4);
   const ev0=(recs[0]&&recs[0].event)||TIME_EVENTS[0];
   const lv=!p||!p.next?`<div style="color:var(--muted);font-size:13.5px;">Bu seviyede ilerleyecek bir üst seviye yok.</div>`:
    !p.items.length?`<div style="font-size:13px;color:var(--muted);margin-bottom:8px;">${escHtml(a.level)} seviyesi için kriter tanımlı değil. Yönetici kriterleri Seviye Geçişi sayfasında tanımlayabilir. İsterseniz doğrudan seviye geçişi isteyebilirsiniz.</div>${dpPending(a)?'<div class="note-banner">Seviye geçişi talebi yönetici onayında.</div>':`<button class="btn primary" style="width:100%;" onclick="dpPromoteDirect('${escHtml(id)}')">${role==='admin'?'Seviyeyi yükselt':'Seviye geçişi talep et'} → ${escHtml(p.next)}</button>`}`:
@@ -12948,6 +12948,46 @@ function dvDraftFill(taId,athId){ if(!(role==='admin'||role==='coach')||!canView
     window.__sbPendRender={notice:notice||''};
     return r; }; }
 { const _cd2=closeDrawer; closeDrawer=function(){ const r=_cd2.apply(this,arguments); const p=window.__sbPendRender; if(p){ window.__sbPendRender=null; setTimeout(()=>{ try{ if(document.querySelector('.drawer.open')) { window.__sbPendRender=p; return; } render(); if(p.notice){ const c=document.getElementById('content'); if(c) c.insertAdjacentHTML('afterbegin','<div class="note-banner" style="background:var(--red-light);color:var(--red);">'+escHtml(p.notice)+'</div>'); } }catch(e){ console.error(e); } },0); } return r; }; }
+
+/* ---- T30 testi: 30 dakikada yüzülen mesafe (metre). Süre analizlerine karışmaz; "en iyi" = en yüksek mesafe ---- */
+function t30Recs(id){ return (DB.records||[]).filter(r=>r.athlete===id&&r.event==='T30').slice().sort((a,b)=>String(a.date).localeCompare(String(b.date))); }
+function t30Add(f){
+  if(!fbCanAct()) return {ok:false,errors:['T30 sonucunu yalnızca yönetici ve antrenör girebilir.']};
+  const a=DB.athletes.find(x=>x.id===f.athlete); const e=[];
+  if(!a||!canViewAthlete(a.id)||a.status!=='active') e.push('Geçerli bir sporcu seçin.');
+  const m=Number(String(f.meters==null?'':f.meters).trim().replace(',','.'));
+  if(!isFinite(m)||m<100||m>5000||Math.round(m)!==m) e.push('Mesafeyi metre olarak, 100–5000 arasında tam sayı girin (örn. 1450).');
+  if(!tpDateOk(f.date)) e.push('Tarihi seçin.'); else if(f.date>fbTodayYmd()) e.push('Tarih ileri bir gün olamaz.');
+  const note=String(f.note||'').trim(); if(note.length>100) e.push('Not en fazla 100 karakter olabilir.');
+  if(e.length) return {ok:false,errors:e};
+  recEnsureIds();
+  const prevArr=t30Recs(a.id).map(r=>r.time); const prev=prevArr.length?Math.max(...prevArr):null;
+  DB.records.push({id:'rec'+Date.now()+Math.floor(Math.random()*1000),athlete:a.id,event:'T30',date:f.date,time:m,unit:'m',type:'Test',note,by:role==='coach'?(DB.currentUser.coachId||''):'admin'});
+  save(); return {ok:true,errors:[],pb:prev===null||m>prev,prev};
+}
+function t30Form(){
+  const v=id=>(document.getElementById(id)||{}).value;
+  const r=t30Add({athlete:tmSel.athlete,meters:v('t30_m'),date:v('t30_d'),note:v('t30_n')});
+  fbMsgState.tm=r.ok?(r.pb?(r.prev===null?'T30 sonucu kaydedildi. İlk kayıt.':'T30 en iyi derece! Önceki: '+r.prev+' m'):'T30 sonucu kaydedildi.'):''; fbMsgState.tmErr=r.ok?'':r.errors.join(' ');
+  renderTimes(document.getElementById('content'));
+}
+function t30Html(){
+  const act=fbCanAct(); const rs=t30Recs(tmSel.athlete);
+  if(!act&&!rs.length) return '';
+  const best=rs.length?Math.max(...rs.map(r=>r.time)):null;
+  return `<div class="section-title">T30 testi (30 dakikada mesafe)</div><div class="card">
+  ${act?`<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;">
+   <div class="field" style="margin:0;"><label for="t30_m">Mesafe (metre)</label><input id="t30_m" inputmode="numeric" placeholder="örn. 1450" maxlength="4" style="max-width:130px;"></div>
+   <div class="field" style="margin:0;"><label for="t30_d">Tarih</label><input type="date" id="t30_d" value="${fbTodayYmd()}" max="${fbTodayYmd()}"></div>
+   <div class="field" style="margin:0;flex:1;min-width:140px;"><label for="t30_n">Not</label><input id="t30_n" maxlength="100"></div>
+   <button class="btn primary" onclick="t30Form()">T30 kaydet</button></div>`:''}
+  ${rs.length?`<table style="margin-top:10px;"><thead><tr><th>Tarih</th><th>Mesafe</th><th>Not</th>${act?'<th></th>':''}</tr></thead><tbody>${rs.slice().reverse().map(r=>`<tr><td>${escHtml(fmtDate(r.date))}</td><td><b>${r.time} m</b>${r.time===best?' 🏅':''}</td><td>${escHtml(r.note||'—')}</td>${act?`<td><button class="btn sm" onclick="tmDel('${escHtml(r.id)}')">Sil</button></td>`:''}</tr>`).join('')}</tbody></table>`:'<div style="font-size:13px;color:var(--muted);margin-top:8px;">Henüz T30 kaydı yok.</div>'}</div>`;
+}
+{ const _rt=renderTimes; renderTimes=function(c){
+    const all=DB.records; DB.records=(all||[]).filter(r=>r.event!=='T30');
+    try{ _rt.apply(this,arguments); } finally{ DB.records=all; }
+    try{ if(c&&tmSel.athlete) c.insertAdjacentHTML('beforeend',t30Html()); }catch(e){ console.error(e); }
+  }; }
 
 /* ============ INIT ============ */
 boot();
