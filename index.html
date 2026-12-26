@@ -12989,6 +12989,37 @@ function t30Html(){
     try{ if(c&&tmSel.athlete) c.insertAdjacentHTML('beforeend',t30Html()); }catch(e){ console.error(e); }
   }; }
 
+/* ---- Yoklama: o gün yerine atanan (değişim/izin/birleştirme) olduğunda yalnızca yeni hoca görür ---- */
+function attRespOn(g,ds,me){
+  if(role!=='coach'||!me) return true;
+  if(g.assistant===me) return true;
+  if((DB.dayHelpers||[]).some(h=>h.coach===me&&h.group===g.id&&h.date===ds)) return true;
+  try{ if(subGroupIds(me,ds).indexOf(g.id)>-1) return true; }catch(e){}
+  let eff; try{ eff=effCoach(g,ds); }catch(e){ eff=g.coach; }
+  if(eff===g.coach){ try{ eff=gCoachOn(g,ds)||g.coach; }catch(e){} }
+  return eff===me;
+}
+coachDayResp=function(g,ds){ const me=(DB.currentUser||{}).coachId; return attRespOn(g,ds,me); };
+{ const _ra=renderAttendance; renderAttendance=function(c){
+    _ra(c);
+    try{
+      if(role!=='coach') return; const me=(DB.currentUser||{}).coachId; const sel=document.getElementById('attGroup'), dt=document.getElementById('attDate'); if(!sel||!dt) return;
+      const base=visibleGroups();
+      const fill=()=>{ const ds=dt.value; const cur=sel.value;
+        const ids=new Set(base.map(g=>g.id)); DB.groups.forEach(g=>{ if(!ids.has(g.id)&&attRespOn(g,ds,me)&&subGroupIds(me,ds).indexOf(g.id)>-1) { base.push(g); ids.add(g.id); } });
+        const list=base.filter(g=>attRespOn(g,ds,me));
+        sel.innerHTML=list.map(g=>'<option value="'+escHtml(g.id)+'">'+escHtml(g.name)+'</option>').join('');
+        if(list.some(g=>g.id===cur)) sel.value=cur;
+        const w=document.getElementById('attGridWrap');
+        if(!list.length&&w){ w.innerHTML='<div class="empty">Bu tarihte yoklamasını alacağınız grup yok (ders başka hocaya atanmış olabilir).</div>'; }
+      };
+      const od=dt.onchange; dt.onchange=function(ev){ fill(); if(od) od.call(this,ev); };
+      const need=base.some(g=>!attRespOn(g,dt.value,me)); if(need){ fill(); if(sel.onchange) sel.onchange(); }
+    }catch(e){ console.error(e); } }; }
+{ const _sa=saveAttendance; saveAttendance=function(){
+    try{ if(role==='coach'){ const gid=(document.getElementById('attGroup')||{}).value, ds=(document.getElementById('attDate')||{}).value; const g=DB.groups.find(x=>x.id===gid); if(g&&!attRespOn(g,ds,(DB.currentUser||{}).coachId)){ if(typeof cToast==='function') cToast('Bu grubun o günkü dersi başka hocaya atanmış; yoklamayı o hoca alır.',true); else alert('Bu grubun o günkü dersi başka hocaya atanmış; yoklamayı o hoca alır.'); return; } } }catch(e){ console.error(e); }
+    return _sa.apply(this,arguments); }; }
+
 /* ============ INIT ============ */
 boot();
 </script>
