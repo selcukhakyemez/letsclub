@@ -1336,7 +1336,7 @@ function plShow(id){
   <tr><td style="color:var(--muted);">Öğrenci</td><td>${escHtml(athleteName(p.athlete))}</td></tr>
   <tr><td style="color:var(--muted);">Öğretmen</td><td>${escHtml(coachName(p.coach))}</td></tr>
   <tr><td style="color:var(--muted);">Süre</td><td>60 dakika</td></tr>
-  <tr><td style="color:var(--muted);">Durum</td><td>${plBadge(p.status)}</td></tr>
+  <tr><td style="color:var(--muted);">Durum</td><td>${plBadgeP(p)}</td></tr>
   ${p.note?`<tr><td style="color:var(--muted);">Not</td><td>${escHtml(p.note)}</td></tr>`:''}
   </table></div>
   ${canCancelPL(p)?`<button class="btn danger" style="margin-top:14px;" onclick="plCancel('${p.id}')">Özel dersi iptal et</button>`:''}
@@ -1366,7 +1366,7 @@ function plFamHtml(dates){
         dates.forEach(d=>{
           const ds=ymd(d); const when=new Date(d); plSetH(when,h); const k=ds+'|'+h;
           if(when<=now||!plHourOk(cur.id,ds,h)) grid+='<div class="pcell past"></div>';
-          else if(coachBusyReason(coach.id,ds,h)) grid+='<div class="pcell busy">Dolu</div>';
+          else if(coachBusyReason(coach.id,ds,h)) grid+=(typeof plBlockOn==='function'&&plBlockOn(coach.id,ds,h)?'<div class="pcell busy" title="Öğretmen bu saatte özel ders vermiyor">Kapalı</div>':'<div class="pcell busy">Dolu</div>');
           else if(athleteBusyReason(cur.id,ds,h)) grid+='<div class="pcell busy">Meşgul</div>';
           else if(cPlCapInfo(cPlPoolOfAth(cur.id),ds,h,null).full) grid+='<div class="pcell busy" title="Havuz kontenjanı dolu">Kontenjan dolu</div>';
           else if((DB.privateLessons||[]).some(p=>p.athlete===cur.id&&p.coach===coach.id&&p.date===ds&&p.hour===h&&p.status==='Onay bekliyor')) grid+='<div class="pcell req">Bekliyor</div>';
@@ -1388,7 +1388,7 @@ function plFamHtml(dates){
   <div class="card">${picker}</div>
   <div class="section-title">Özel Ders Taleplerim</div>
   <div class="card" style="padding:0;overflow-x:auto;"><table><thead><tr><th>Tarih</th><th>Saat</th><th>Öğretmen</th>${role==='parent'?'<th>Öğrenci</th>':''}<th>Durum</th><th></th></tr></thead><tbody>
-  ${mine.map(p=>`<tr><td>${fmtDate(p.date)}</td><td>${plRng(p.hour)}</td><td>${escHtml(coachName(p.coach))}</td>${role==='parent'?`<td>${escHtml(athleteName(p.athlete))}</td>`:''}<td>${plBadge(p.status)}${p.reason?`<div style="font-size:11.5px;color:var(--muted);">${escHtml(p.reason)}</div>`:''}</td><td>${canCancelPL(p)?`<button class="btn sm danger" onclick="plCancel('${p.id}')">İptal et</button>`:''}</td></tr>`).join('')||'<tr><td colspan="6"><div class="empty">Henüz özel ders talebiniz yok</div></td></tr>'}
+  ${mine.map(p=>`<tr><td>${fmtDate(p.date)}</td><td>${plRng(p.hour)}</td><td>${escHtml(coachName(p.coach))}</td>${role==='parent'?`<td>${escHtml(athleteName(p.athlete))}</td>`:''}<td>${plBadgeP(p)}${p.reason?`<div style="font-size:11.5px;color:var(--muted);">${escHtml(p.reason)}</div>`:''}</td><td>${canCancelPL(p)?`<button class="btn sm danger" onclick="plCancel('${p.id}')">İptal et</button>`:''}</td></tr>`).join('')||'<tr><td colspan="6"><div class="empty">Henüz özel ders talebiniz yok</div></td></tr>'}
   </tbody></table></div>`;
 }
 function plStaffHtml(){
@@ -1404,7 +1404,7 @@ function plStaffHtml(){
     if(p.status==='Onay bekliyor'&&canDecidePL(p)) act=(clash?`<span class="badge red">${escHtml(clash)}</span> `:`<button class="btn sm primary" onclick="plDecide('${p.id}','Onaylandı')">Onayla</button> `)+`<button class="btn sm danger" onclick="plDecide('${p.id}','Reddedildi')">Reddet</button>`;
     else if(canCancelPL(p)) act=`<button class="btn sm danger" onclick="plCancel('${p.id}')">İptal et</button>`+(canEditPL(p)?`<br><button class="btn sm" style="margin-top:4px;" onclick="plEdit('${p.id}')">✎ Düzenle</button>`:'');
     if(act&&p.status==='Onay bekliyor'&&canEditPL(p)) act+=`<br><button class="btn sm" style="margin-top:4px;" onclick="plEdit('${p.id}')">✎ Düzenle</button>`;
-    return `<tr><td>${fmtDate(p.date)}</td><td>${plRng(p.hour)}</td><td>${escHtml(athleteName(p.athlete))}<div style="font-size:11.5px;color:var(--muted);">${a?escHtml(a.level):''}</div></td>${isAdmin?`<td>${escHtml(coachName(p.coach))}</td>`:''}<td style="font-size:12.5px;color:var(--muted);">${escHtml(p.note)}${cPlTag(p)}</td><td>${plBadge(p.status)}${p.reason?`<div style="font-size:11.5px;color:var(--muted);">${escHtml(p.reason)}</div>`:''}</td><td>${act}</td></tr>`;
+    return `<tr><td>${fmtDate(p.date)}</td><td>${plRng(p.hour)}</td><td>${escHtml(athleteName(p.athlete))}<div style="font-size:11.5px;color:var(--muted);">${a?escHtml(a.level):''}</div></td>${isAdmin?`<td>${escHtml(coachName(p.coach))}</td>`:''}<td style="font-size:12.5px;color:var(--muted);">${escHtml(p.note)}${cPlTag(p)}</td><td>${plBadgeP(p)}${p.reason?`<div style="font-size:11.5px;color:var(--muted);">${escHtml(p.reason)}</div>`:''}</td><td>${act}</td></tr>`;
   }).join('')||`<tr><td colspan="${isAdmin?7:6}"><div class="empty">Özel ders talebi yok</div></td></tr>`}
   </tbody></table></div>`;
 }
@@ -2757,7 +2757,7 @@ function coachPayFor(cid,ym,pool){
   const per={}; DB.pools.forEach(p=>{per[p.name]={groupCount:0,privateCount:0,otherCount:0};});
   const bump=(pn,k,n)=>{ if(per[pn]) per[pn][k]+=n; };
   DB.groups.forEach(g=>{ const n=cGroupSessionsFor(g,ym,cid); if(n) bump(g.pool,'groupCount',n); });
-  (DB.privateLessons||[]).filter(p=>p.coach===cid&&p.status==='Onaylandı'&&ymOf(p.date)===ym).forEach(p=>bump(lessonPool(p),'privateCount',1));
+  (DB.privateLessons||[]).filter(p=>p.coach===cid&&p.status==='Onaylandı'&&!p.noPay&&ymOf(p.date)===ym).forEach(p=>bump(lessonPool(p),'privateCount',1));
   (DB.extraSessions||[]).filter(x=>x.coach===cid&&ymOf(x.date)===ym).forEach(x=>bump(x.pool,'otherCount',x.count));
   const byPool={}; let gc=0,pc=0,oc=0,ga=0,pa=0,oa=0;
   Object.keys(per).forEach(pn=>{
@@ -6155,7 +6155,7 @@ function coachPayFor(cid,ym,pool){
   const per={}; DB.pools.forEach(p=>{per[p.name]={groupCount:0,asstCount:0,privateCount:0,otherCount:0};});
   const bump=(pn,k,n)=>{ if(per[pn]) per[pn][k]+=n; };
   DB.groups.forEach(g=>{ const n=cGroupSessionsFor(g,ym,cid); if(n) bump(g.pool,'groupCount',n); const m=cAsstSessions(g,ym,cid); if(m) bump(g.pool,'asstCount',m); });
-  (DB.privateLessons||[]).filter(p=>p.coach===cid&&p.status==='Onaylandı'&&ymOf(p.date)===ym).forEach(p=>bump(lessonPool(p),'privateCount',1));
+  (DB.privateLessons||[]).filter(p=>p.coach===cid&&p.status==='Onaylandı'&&!p.noPay&&ymOf(p.date)===ym).forEach(p=>bump(lessonPool(p),'privateCount',1));
   (DB.extraSessions||[]).filter(x=>x.coach===cid&&ymOf(x.date)===ym).forEach(x=>bump(x.pool,'otherCount',x.count));
   const byPool={}; let gc=0,ac=0,pc=0,oc=0,ga=0,aa=0,pa=0,oa=0;
   Object.keys(per).forEach(pn=>{
@@ -6476,7 +6476,7 @@ function coachPayFor(cid,ym,pool){
   const per={}; DB.pools.forEach(p=>{per[p.name]={groupCount:0,asstCount:0,privateCount:0,private2Count:0,private3Count:0,otherCount:0};});
   const bump=(pn,k,n)=>{ if(per[pn]) per[pn][k]+=n; };
   DB.groups.forEach(g=>{ const n=cGroupSessionsFor(g,ym,cid); if(n) bump(g.pool,'groupCount',n); const m=cAsstSessions(g,ym,cid); if(m) bump(g.pool,'asstCount',m); });
-  const sess={}; (DB.privateLessons||[]).filter(p=>!p._stub&&p.coach===cid&&p.status==='Onaylandı'&&ymOf(p.date)===ym).forEach(p=>{ const k=p.sid||p.id; (sess[k]=sess[k]||{pool:lessonPool(p),n:0}).n++; });
+  const sess={}; (DB.privateLessons||[]).filter(p=>!p._stub&&p.coach===cid&&p.status==='Onaylandı'&&!p.noPay&&ymOf(p.date)===ym).forEach(p=>{ const k=p.sid||p.id; (sess[k]=sess[k]||{pool:lessonPool(p),n:0}).n++; });
   Object.values(sess).forEach(s=>{ bump(s.pool,s.n>=3?'private3Count':s.n===2?'private2Count':'privateCount',1); });
   (DB.extraSessions||[]).filter(x=>x.coach===cid&&ymOf(x.date)===ym).forEach(x=>bump(x.pool,'otherCount',x.count));
   const byPool={}; let gc=0,ac=0,pc=0,p2=0,p3=0,oc=0,ga=0,aa=0,pa=0,oa=0;
@@ -7572,7 +7572,7 @@ coachPayFor=function(cid,ym,pool){
     if(effCoach(g,ds)===cid&&!cLeaveNoSub(g,ds,cid)){ if(pxGate(g,ds,cid,'main')) bump(pn,g.branch==='Sutopu'?'sutCount':(gIsTeam(g)?'teamCount':'groupCount'),1); }
     else if(g.assistant===cid){ if(pxGate(g,ds,cid,'asst')) bump(pn,'asstCount',1); }
     if(effCoach(g,ds)!==cid&&(DB.dayHelpers||[]).some(h=>h.group===g.id&&h.date===ds&&h.coach===cid)&&pxGate(g,ds,cid,'helper')){ const mc=effCoach(g,ds); hxN[pn]=(hxN[pn]||0)+1; hxA[pn]=(hxA[pn]||0)+(g.branch==='Sutopu'?rateOf(mc,'groupSut',pn):(gIsTeam(g)?(rateOf(mc,'team',pn)||TEAM_SESSION_FEE):rateOf(mc,'group',pn))); } }); });
-  const sess={}; (DB.privateLessons||[]).filter(p=>!p._stub&&p.coach===cid&&p.status==='Onaylandı'&&ymOf(p.date)===ym).forEach(p=>{ const k=p.sid||p.id; (sess[k]=sess[k]||{pool:lessonPool(p),n:0}).n++; });
+  const sess={}; (DB.privateLessons||[]).filter(p=>!p._stub&&p.coach===cid&&p.status==='Onaylandı'&&!p.noPay&&ymOf(p.date)===ym).forEach(p=>{ const k=p.sid||p.id; (sess[k]=sess[k]||{pool:lessonPool(p),n:0}).n++; });
   Object.values(sess).forEach(s=>{ bump(s.pool,s.n>=3?'private3Count':s.n===2?'private2Count':'privateCount',1); });
   (DB.extraSessions||[]).filter(x=>x.coach===cid&&ymOf(x.date)===ym).forEach(x=>bump(x.pool,'otherCount',x.count));
   const byPool={}; let gc=0,ac=0,pc=0,p2=0,p3=0,oc=0,ga=0,aa=0,pa=0,oa=0,tc=0;
@@ -13089,6 +13089,140 @@ document.addEventListener('input',function(e){
       if(am.length) h+='<div style="margin-top:6px;">E-postası eksik yetişkin sporcu ('+am.length+'): '+am.map(a=>escHtml(a.name)).join(', ')+' <span style="color:var(--muted);">(Sporcular sayfasından düzenleyin)</span></div>';
       if(h){ const first=card.firstElementChild; if(first) first.insertAdjacentHTML('beforeend',''); card.insertAdjacentHTML('beforeend','<div style="width:100%;font-size:13px;">'+h+'</div>'); }
     }catch(e){ console.error(e); } }; }
+
+/* =====================================================================
+   Özel ders: veli/sporcu iptal kuralı (en geç 5 saat önce), hocanın kapalı saatleri
+   ===================================================================== */
+const PL_FAM_REASONS=['Sporcu hasta','Özel neden (sporcu/veli)','Diğer'];
+const PL_LATE_MIN=300;
+function plStartMs(p){ const w=parseYmd(p.date); plSetH(w,p.hour); return w.getTime(); }
+function plMinToStart(p){ return Math.round((plStartMs(p)-Date.now())/60000); }
+function plIsLate(p){ return p.status==='Onaylandı'&&plMinToStart(p)<PL_LATE_MIN; }
+function plBadgeP(p){ return p.late?'<span class="badge amber" title="Ders 5 saatten az kala iptal edildi; yapılmış sayıldı, antrenöre ücret yazılmaz">Geç iptal · yapıldı sayıldı</span>':plBadge(p.status); }
+{ const _cc=canCancelPL; canCancelPL=function(p){
+    if(role==='parent'||role==='athlete'){ if(p.late) return false; if(!_cc(p)) return false; return plMinToStart(p)>0; }
+    return _cc(p); }; }
+{ const _pc=plCancel; plCancel=function(id){
+    if(role!=='parent'&&role!=='athlete') return _pc.apply(this,arguments);
+    const p=(DB.privateLessons||[]).find(x=>x.id===id); if(!p||!canCancelPL(p)) return;
+    const sid=p.sid||p.id; const others=(DB.privateLessons||[]).filter(x=>!x._stub&&x.id!==p.id&&(x.sid||x.id)===sid&&x.coach===p.coach&&canCancelPL(x));
+    const late=plIsLate(p);
+    openDrawerHtml(`<div style="padding:22px;"><h2 style="margin:0 0 4px;">Özel dersi iptal et</h2>
+     <div style="color:var(--muted);font-size:13.5px;margin-bottom:14px;">${escHtml(athleteName(p.athlete))} · ${fmtDate(p.date)} ${plRng(p.hour)} · ${escHtml(coachName(p.coach))}</div>
+     ${late?`<div class="note-banner" style="background:var(--amber-light);color:var(--amber);margin-bottom:12px;"><b>Uyarı:</b> Ders saatine 5 saatten az kaldı. Şimdi iptal ederseniz ders <b>yapılmış sayılır</b> ve paket hakkınızdan düşer.</div>`:`<div style="font-size:12.5px;color:var(--muted);margin-bottom:10px;">Özel dersler en geç <b>5 saat</b> öncesine kadar iptal edilebilir; sonrasında ders yapılmış sayılır.</div>`}
+     <div class="field"><label for="pc_reason">İptal nedeni (zorunlu)</label><select id="pc_reason" onchange="plCancelReasonChanged()"><option value="">Seçin</option>${PL_FAM_REASONS.map(r=>`<option>${escHtml(r)}</option>`).join('')}</select></div>
+     <div class="field"><label for="pc_note">Açıklama <span id="pc_req" style="color:var(--muted);font-weight:400;">(isteğe bağlı)</span></label><input id="pc_note" maxlength="150"></div>
+     ${others.length?`<label style="display:flex;gap:8px;align-items:center;margin:8px 0;font-size:14px;"><input type="checkbox" id="pc_all"> Aynı oturumdaki diğer sporcular için de iptal et (${others.map(x=>escHtml(athleteName(x.athlete))).join(', ')})</label>`:''}
+     <div id="pc_err" role="alert" style="color:var(--red);font-size:13px;min-height:18px;"></div>
+     <div style="display:flex;gap:8px;margin-top:8px;"><button class="btn danger" onclick="plCancelDo('${p.id}')">${late?'Yine de iptal et (ders yapıldı sayılsın)':'Dersi iptal et'}</button><button class="btn" onclick="closeDrawer()">Vazgeç</button></div></div>`);
+  }; }
+{ const _pd=plCancelDo; plCancelDo=function(id){
+    if(role!=='parent'&&role!=='athlete') return _pd.apply(this,arguments);
+    const p=(DB.privateLessons||[]).find(x=>x.id===id); if(!p||!canCancelPL(p)) return;
+    const r=(document.getElementById('pc_reason')||{}).value||'', n=String((document.getElementById('pc_note')||{}).value||'').trim().slice(0,150);
+    const err=document.getElementById('pc_err');
+    if(PL_FAM_REASONS.indexOf(r)<0){ if(err) err.textContent='İptal nedenini seçin.'; return; }
+    if((r==='Diğer'||r==='Özel neden (sporcu/veli)')&&!n){ if(err) err.textContent='Bu neden için kısa bir açıklama yazın.'; return; }
+    const sid=p.sid||p.id; const all=!!(document.getElementById('pc_all')||{}).checked;
+    const list=all?(DB.privateLessons||[]).filter(x=>!x._stub&&(x.sid||x.id)===sid&&x.coach===p.coach&&canCancelPL(x)):[p];
+    const txt=r+(n?' — '+n:''); const who=role; const today=ymd(new Date()); let nLate=0,nOk=0;
+    list.forEach(x=>{
+      if(plIsLate(x)){ x.late=true; x.noPay=true; x.reason='Geç iptal (5 saatten az kala): '+txt; nLate++; }
+      else { x.status='İptal'; x.reason=txt; nOk++; }
+      x.decidedAt=today; x.decidedBy=who; });
+    save(); closeDrawer();
+    plMsg=(nLate?nLate+' ders 5 saatten az kala iptal edildi: ders yapılmış sayıldı ve paket hakkınızdan düştü. ':'')+(nOk?nOk+' ders iptal edildi, saat tekrar boşaldı.':'');
+    plRefresh();
+  }; }
+/* hakediş: geç iptal edilen ders, paket/yapıldı sayımında kalır; antrenöre ücret yazılmaz (noPay) */
+
+/* ---- Hocanın özel ders vermediği saatler ---- */
+if(C_COLLS.indexOf('plBlocks')<0) C_COLLS.push('plBlocks');
+if(!SB_SPECS.some(s=>s.c==='plBlocks')) SB_SPECS.push({c:'plBlocks',t:'arr'});
+if(typeof AU_COLL==='object') AU_COLL.plBlocks='Özel ders kapalı saat';
+function plBlkAll(){ return DB.plBlocks||[]; }
+function plBlockOn(coachId,ds,h){
+  const dow=parseYmd(ds).getDay();
+  return plBlkAll().find(b=>b.coach===coachId&&((b.date&&b.date===ds)||(!b.date&&Number(b.dow)===dow&&(!b.until||ds<=b.until)))&&h<Number(b.to)&&h+1>Number(b.from))||null;
+}
+{ const _cb=coachBusyReason; coachBusyReason=function(c,ds,h){ const r=_cb.apply(this,arguments); if(r) return r;
+    if((role==='parent'||role==='athlete')&&plBlockOn(c,ds,h)) return 'öğretmen bu saatte özel ders vermiyor'; return r; }; }
+const PL_DOWS=['Pazar','Pazartesi','Salı','Çarşamba','Perşembe','Cuma','Cumartesi'];
+function plBlkHalf(v){ const h=Math.floor(v), m=(v-h)*60; return String(h).padStart(2,'0')+':'+String(m).padStart(2,'0'); }
+function plBlkTxt(b){ return (b.date?fmtDate(b.date):'Her '+PL_DOWS[Number(b.dow)]+(b.until?' (en geç '+fmtDate(b.until)+')':''))+' · '+plBlkHalf(Number(b.from))+'–'+plBlkHalf(Number(b.to)); }
+function plBlkAdd(f){
+  if(role!=='coach'&&role!=='admin') return {ok:false,errors:['Bu işlem için yetkiniz yok.']};
+  const coach=role==='coach'?DB.currentUser.coachId:f.coach; const e=[];
+  if(!DB.coaches.some(c=>c.id===coach)) e.push('Antrenör seçin.');
+  const from=Number(f.from), to=Number(f.to), today=ymd(new Date());
+  if(!isFinite(from)||!isFinite(to)||Math.round(from*2)!==from*2||Math.round(to*2)!==to*2||from<6||to>23||to<=from) e.push('Başlangıç ve bitiş saatini seçin (bitiş, başlangıçtan sonra olmalı).');
+  const once=f.kind==='once';
+  if(once){ if(!/^\d{4}-\d{2}-\d{2}$/.test(f.date||'')||ymd(parseYmd(f.date))!==f.date) e.push('Tarihi seçin.'); else if(f.date<today) e.push('Geçmiş bir günü kapatamazsınız.'); }
+  else { if(!(Number(f.dow)>=0&&Number(f.dow)<=6)||f.dow==='') e.push('Haftanın gününü seçin.'); if(f.until&&(!/^\d{4}-\d{2}-\d{2}$/.test(f.until)||f.until<today)) e.push('Bitiş tarihi geçersiz.'); }
+  if(plBlkAll().filter(b=>b.coach===coach).length>=60) e.push('En fazla 60 kapalı saat kaydı tutulabilir; eskileri silin.');
+  if(e.length) return {ok:false,errors:e};
+  const b={id:'pb'+Date.now()+Math.floor(Math.random()*1000),coach,from,to,createdAt:today,review:role==='coach'?'pending':'done'};
+  if(once) b.date=f.date; else { b.dow=Number(f.dow); if(f.until) b.until=f.until; }
+  DB.plBlocks=DB.plBlocks||[]; DB.plBlocks.push(b);
+  const clash=(DB.privateLessons||[]).filter(p=>!p._stub&&p.coach===coach&&(p.status==='Onaylandı'||p.status==='Onay bekliyor')&&p.date>=today&&plBlockOn(coach,p.date,p.hour)&&plBlockOn(coach,p.date,p.hour).id===b.id).length;
+  save(); return {ok:true,errors:[],clash,id:b.id};
+}
+function plBlkDel(id){
+  const b=plBlkAll().find(x=>x.id===id); if(!b) return;
+  if(!(role==='admin'||(role==='coach'&&b.coach===DB.currentUser.coachId))) return;
+  DB.plBlocks=DB.plBlocks.filter(x=>x.id!==id); save(); plBlkMsg='Kapalı saat kaldırıldı.'; render();
+}
+var plBlkMsg='';
+function plBlkKindChanged(){ const k=(document.getElementById('pb_kind')||{}).value; const o=document.getElementById('pb_once'), w=document.getElementById('pb_week'); if(o) o.style.display=k==='once'?'':'none'; if(w) w.style.display=k==='week'?'':'none'; }
+function plBlkSubmit(){
+  const v=id=>(document.getElementById(id)||{}).value;
+  const r=plBlkAdd({kind:v('pb_kind'),date:v('pb_date'),dow:v('pb_dow'),until:v('pb_until'),from:v('pb_from'),to:v('pb_to'),coach:v('pb_coach')});
+  if(!r.ok){ plBlkMsg='⚠ '+r.errors.join(' '); render(); return; }
+  plBlkMsg='Kapalı saat eklendi. '+(role==='coach'?'Yönetici bilgilendirildi. ':'')+(r.clash?'Dikkat: bu aralıkta zaten '+r.clash+' ders/talep var; bunlar iptal edilmedi, ayrıca yönetmelisiniz.':'Veliler bu saatlerde sizden özel ders talep edemez.');
+  render();
+}
+function plBlkCardHtml(){
+  if(role!=='coach'&&role!=='admin') return '';
+  const me=DB.currentUser.coachId, today=ymd(new Date());
+  const all=plBlkAll().filter(b=>(role==='admin'||b.coach===me)&&(b.date?b.date>=today:(!b.until||b.until>=today))).sort((a,b)=>String(a.date||'9')<String(b.date||'9')?-1:1);
+  const opts=[]; for(let h=6;h<=23;h+=.5) opts.push(h);
+  const sel=(id,def)=>`<select id="${id}">${opts.map(h=>`<option value="${h}"${h===def?' selected':''}>${plBlkHalf(h)}</option>`).join('')}</select>`;
+  const msg=plBlkMsg; plBlkMsg='';
+  return `<div class="section-title" style="margin-top:20px;">Özel ders vermediğim saatler</div>
+  <div class="card">
+   <div style="font-size:13px;color:var(--muted);margin-bottom:10px;">${role==='coach'?'Özel ders yapmayacağınız gün ve saatleri kapatın; veliler bu saatlere talep gönderemez. Yönetici bilgilendirilir ve Ders Programı\'nda görür. Önceden onaylanmış dersler etkilenmez.':'Antrenörlerin özel ders vermediği saatler. Veliler bu saatlere talep gönderemez.'}</div>
+   ${msg?`<div class="note-banner" style="margin-bottom:10px;">${escHtml(msg)}</div>`:''}
+   <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;">
+    ${role==='admin'?`<div class="field" style="margin:0;"><label for="pb_coach">Antrenör</label><select id="pb_coach">${DB.coaches.map(c=>`<option value="${c.id}">${escHtml(c.name)}</option>`).join('')}</select></div>`:''}
+    <div class="field" style="margin:0;"><label for="pb_kind">Tür</label><select id="pb_kind" onchange="plBlkKindChanged()"><option value="once">Tek gün</option><option value="week">Her hafta</option></select></div>
+    <div class="field" style="margin:0;" id="pb_once"><label for="pb_date">Tarih</label><input type="date" id="pb_date" min="${today}"></div>
+    <div id="pb_week" style="display:none;gap:10px;flex-wrap:wrap;align-items:flex-end;"><div class="field" style="margin:0;"><label for="pb_dow">Gün</label><select id="pb_dow">${[1,2,3,4,5,6,0].map(d=>`<option value="${d}">${PL_DOWS[d]}</option>`).join('')}</select></div><div class="field" style="margin:0;"><label for="pb_until">Bitiş (isteğe bağlı)</label><input type="date" id="pb_until" min="${today}"></div></div>
+    <div class="field" style="margin:0;"><label for="pb_from">Başlangıç</label>${sel('pb_from',12)}</div>
+    <div class="field" style="margin:0;"><label for="pb_to">Bitiş</label>${sel('pb_to',14)}</div>
+    <button class="btn primary" onclick="plBlkSubmit()">Saatleri kapat</button></div>
+   ${all.length?`<table style="margin-top:12px;"><thead><tr>${role==='admin'?'<th>Antrenör</th>':''}<th>Kapalı saat</th><th></th></tr></thead><tbody>${all.map(b=>`<tr>${role==='admin'?`<td>${escHtml(coachName(b.coach))}</td>`:''}<td>${escHtml(plBlkTxt(b))}${b.review==='pending'&&role==='admin'?' <span class="badge amber">yeni</span>':''}</td><td style="text-align:right;"><button class="btn sm" onclick="plBlkDel('${b.id}')">Kaldır</button></td></tr>`).join('')}</tbody></table>`:'<div style="font-size:13px;color:var(--muted);margin-top:10px;">Kapalı saat yok.</div>'}
+  </div>`;
+}
+{ const _rpl=renderPrivLessons; renderPrivLessons=function(c){ _rpl.apply(this,arguments); try{ if(role==='coach'||role==='admin') c.insertAdjacentHTML('beforeend',plBlkCardHtml()); }catch(e){ console.error(e); } }; }
+/* Ders Programı: kapalı saatler (yönetici tümünü, antrenör kendisininkini görür) */
+{ const _re=cRentEvts; cRentEvts=function(ds,h){ let out=_re.apply(this,arguments);
+    try{ if(role==='admin'||role==='coach'){
+      const me=role==='coach'?DB.currentUser.coachId:'', fc=role==='admin'?(schedFilt&&schedFilt.coach):'';
+      plBlkAll().forEach(b=>{ if(me&&b.coach!==me) return; if(fc&&b.coach!==fc) return;
+        if(plBlockOn(b.coach,ds,h)&&plBlockOn(b.coach,ds,h).id===b.id&&Math.floor(Math.max(Number(b.from),h))===h)
+          out+='<div class="evt" style="background:var(--line);color:var(--muted);border-left:3px solid var(--red);">🚫 '+escHtml(role==='admin'?coachName(b.coach):'Özel ders yok')+'<small>özel ders vermiyor · '+plBlkHalf(Number(b.from))+'–'+plBlkHalf(Number(b.to))+'</small></div>'; }); }
+    }catch(e){ console.error(e); }
+    return out; }; }
+/* Yönetici bilgisi: Yeni Kayıtlar + bildirim; antrenöre: onay bekleyen özel ders talepleri */
+{ const _ni=cNewItems; cNewItems=function(){ const out=_ni.apply(this,arguments); if(role!=='admin') return out;
+    plBlkAll().forEach(b=>{ if(b.review==='pending') out.push({k:'plb',id:b.id,date:b.createdAt||'',text:coachName(b.coach)+' özel ders vermediği saati kapattı: '+plBlkTxt(b),detail:'Veliler bu saatlere talep gönderemez.'}); });
+    return out.sort((x,y)=>String(y.date).localeCompare(String(x.date))); }; }
+{ const _rv=cReviewDone; cReviewDone=function(k,id){ if(role!=='admin') return; if(k==='plb'){ const b=plBlkAll().find(x=>x.id===id); if(b){ b.review='done'; save(); } return; } return _rv.apply(this,arguments); }; }
+{ const _cn=cNotifs; cNotifs=function(){ const L=_cn.apply(this,arguments);
+    try{ if(role==='coach'&&!window.__asst){ const n=(DB.privateLessons||[]).filter(p=>!p._stub&&p.coach===DB.currentUser.coachId&&p.status==='Onay bekliyor'&&p.date>=ymd(new Date())).length; if(n) L.unshift({ic:'🎯',text:n+' özel ders talebi onayınızı bekliyor',to:'privlesson'}); } }catch(e){}
+    return L; }; }
+
+{ const _sp=plSlotProblem; plSlotProblem=function(athId,coachId,ds,h){ const r=_sp.apply(this,arguments); if(r&&(role==='parent'||role==='athlete')&&/dolu/.test(r)&&plBlockOn(coachId,ds,h)) return 'öğretmen bu saatte özel ders vermiyor'; return r; }; }
 
 /* ============ INIT ============ */
 boot();
