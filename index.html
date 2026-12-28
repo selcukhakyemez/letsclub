@@ -2024,6 +2024,17 @@ const ATH_LEVELS_UNUSED=1;
 const LICENSES=['Yok','Başvuru','Aktif','Vizesiz','Süresi dolmuş'];
 const TRIAL_SOURCES=['Instagram','Facebook / Sosyal medya','Google / Web sitesi','Arkadaş / Çevre tavsiyesi','Okul / Etkinlik','Tabela / Çevreden geçerken','Mevcut üyenin yakını','Diğer'];
 const LEAVE_CATS=['Ücret','Verimsizlik / Gelişim','Fiziki şartlar','Antrenör','Program / Zaman','Sağlık','Taşınma','Başka kulüp','Diğer'];
+function isAdultAth(a){ try{ return !!a&&(!!a.adult||(!!a.dob&&age(a.dob)>=18)); }catch(e){ return !!(a&&a.adult); } }
+function emOk(e){ e=String(e||'').trim(); return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e)&&e.length<=120; }
+function emOwner(email,exKind,exId){
+  const em=String(email||'').trim().toLowerCase(); if(!em) return null;
+  const p=(DB.parents||[]).find(x=>String(x.email||'').trim().toLowerCase()===em&&!(exKind==='parent'&&x.id===exId));
+  if(p) return {kind:'veli',name:p.name,id:p.id};
+  const a=(DB.athletes||[]).find(x=>isAdultAth(x)&&String(x.email||'').trim().toLowerCase()===em&&!(exKind==='athlete'&&x.id===exId));
+  if(a) return {kind:'yetişkin sporcu',name:a.name,id:a.id};
+  return null;
+}
+function emDupMsg(email,exKind,exId){ const o=emOwner(email,exKind,exId); if(!o) return ''; return role==='admin'?('Bu e-posta başka bir kayıtta kullanılıyor ('+o.kind+': '+o.name+').'+(exKind?'':' Aynı veliye ait yeni çocuk için “Mevcut veli” seçeneğini kullanın.')):'Bu e-posta başka bir kayıtta zaten kullanılıyor.'; }
 const ATH_FIELDS=['first','last','dob','gender','level','group','phone','license','status'];
 const ATH_LABELS={first:'Ad',last:'Soyad',dob:'Doğum tarihi',gender:'Cinsiyet',level:'Seviye',group:'Grup',phone:'Telefon',license:'Lisans',status:'Durum',leave:'Ayrılış sebebi'};
 function canAddAthlete(){return role==='admin'||role==='coach';}
@@ -2031,7 +2042,7 @@ function groupChoices(){return (role==='admin'||role==='coach')?DB.groups:[];}
 function athGroupVal(a){return a.status==='trial'?'trial':(a.kind==='private'&&!a.group?'private':a.group);}
 const okDateStr=x=>/^\d{4}-\d{2}-\d{2}$/.test(x||'')&&ymd(parseYmd(x))===x;
 const NAME_RE=/^[\p{L}][\p{L} '\-]{1,29}$/u;
-function normExtra(x){x=Object.assign({},x||{}); if(!x.newFirst&&!x.newLast&&x.newName){const s=splitName(x.newName); x.newFirst=s.first; x.newLast=s.last;} if(x.newFirst!=null) x.newFirst=cTitle(x.newFirst); if(x.newLast!=null) x.newLast=cTitle(x.newLast); if(x.newEmail!=null) x.newEmail=String(x.newEmail).trim().toLowerCase(); return x;}
+function normExtra(x){x=Object.assign({},x||{}); if(x.adultEmail!=null) x.adultEmail=String(x.adultEmail).trim().toLowerCase(); if(!x.newFirst&&!x.newLast&&x.newName){const s=splitName(x.newName); x.newFirst=s.first; x.newLast=s.last;} if(x.newFirst!=null) x.newFirst=cTitle(x.newFirst); if(x.newLast!=null) x.newLast=cTitle(x.newLast); if(x.newEmail!=null) x.newEmail=String(x.newEmail).trim().toLowerCase(); return x;}
 function validateTrial(t){
   const e=[]; t=t||{};
   if(TRIAL_SOURCES.indexOf(t.source)<0) e.push('Bizi nereden bulduğunu seçin.');
@@ -2077,7 +2088,7 @@ function validateParentExtra(x,allowExisting){
     if(!NAME_RE.test(String(x.newFirst||'').trim())) e.push('Veli adı 2-30 karakter olmalı ve yalnızca harf içermeli.');
     if(!NAME_RE.test(String(x.newLast||'').trim())) e.push('Veli soyadı 2-30 karakter olmalı ve yalnızca harf içermeli.');
     if(!/^[0-9 +()\-]{7,20}$/.test(String(x.newPhone||'').trim())) e.push('Veli telefonu geçersiz.');
-    { const em=String(x.newEmail||'').trim(); if(!em) e.push('Veli e-posta adresi gerekli.'); else if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(em)||em.length>120) e.push('Veli e-posta adresi geçersiz.'); }
+    { const em=String(x.newEmail||'').trim(); if(!em) e.push('Veli e-posta adresi gerekli.'); else if(!emOk(em)) e.push('Veli e-posta adresi geçersiz.'); else { const d=emDupMsg(em); if(d) e.push(d); } }
   }
   return e;
 }
@@ -2090,6 +2101,7 @@ function applyAthleteAdd(c,extra){
   if(c.status==='passive') e=e.concat(validateLeave(extra.leave));
   if(extra.adult&&okDateStr(c.dob)&&age(c.dob)<18) e.push('Yetişkin kaydı için sporcu 18 yaşında veya daha büyük olmalı.');
   if(extra.adult&&!/^[0-9 +()\-]{7,20}$/.test(String(c.phone||'').trim())) e.push('Yetişkin sporcu için telefon numarası girin.');
+  if(extra.adult){ const am=String(extra.adultEmail||'').trim(); if(!am) e.push('Yetişkin sporcu için e-posta adresi gerekli.'); else if(!emOk(am)) e.push('Yetişkin sporcu e-posta adresi geçersiz.'); else { const d=emDupMsg(am); if(d) e.push(d); } }
   if(isPriv&&(extra.pcoach||extra.byCoach)&&!DB.coaches.some(x=>x.id===(extra.pcoach||extra.byCoach))) e.push('Geçersiz antrenör seçimi.');
   if(e.length) return {ok:false,errors:e};
   const g=(isTrial||isPriv)?null:DB.groups.find(x=>x.id===c.group);
@@ -2100,7 +2112,7 @@ function applyAthleteAdd(c,extra){
   const a={id,name:nm,first:fn,last:ln,dob:c.dob,gender:c.gender,level:c.level,group:(isTrial||isPriv)?'':g.id,coach,parents:[],phone:String(c.phone||'').trim()||'-',license:c.license,balance:0,attendance:1,status:c.status,photo:initials(nm),joined:todayStr(),attTrend:[1]};
   if(isTrial) a.trial=Object.assign(t,{createdAt:todayStr(),convertedAt:null,convertedGroup:null,evaluation:'',evaluatedAt:null});
   if(c.status==='passive') a.leave=cleanLeave(extra.leave,extra.by);
-  if(isPriv) a.kind='private'; if(extra.adult) a.adult=true;
+  if(isPriv) a.kind='private'; if(extra.adult){ a.adult=true; a.email=String(extra.adultEmail||'').trim().toLowerCase(); }
   if(extra.existing){const p=DB.parents.find(x=>x.id===extra.existing); p.children.push(id); a.parents=[p.id];}
   else if(extra.newFirst){const pid='p'+Date.now()+Math.floor(Math.random()*1000); DB.parents.push(Object.assign({id:pid,name:extra.newFirst.trim()+' '+extra.newLast.trim(),first:extra.newFirst.trim(),last:extra.newLast.trim(),phone:extra.newPhone.trim(),email:String(extra.newEmail||'').trim().toLowerCase(),relation:'Veli',children:[id]},window.__coachDirect?{addedBy:{role:'coach',id:window.__coachDirect,at:todayStr()},review:'pending'}:{})); a.parents=[pid];}
   if(window.__coachDirect){ a.addedBy={role:'coach',id:window.__coachDirect,at:todayStr()}; a.review='pending'; a.counted=false; }
@@ -2142,7 +2154,7 @@ function submitAthlete(c,editId,extra){
       if(!Object.keys(d).length) return {ok:false,errors:['Değişiklik yapmadınız.']};
       return Object.assign(applyAthleteEdit(editId,d,by),{mode:'direct'});
     }
-    return Object.assign(applyAthleteAdd(c,{existing:extra.existing||'',newFirst:extra.newFirst||'',newLast:extra.newLast||'',newPhone:extra.newPhone||'',newEmail:extra.newEmail||'',trial:extra.trial,leave:extra.leave,pcoach:extra.pcoach,adult:extra.adult,by}),{mode:'direct'});
+    return Object.assign(applyAthleteAdd(c,{existing:extra.existing||'',newFirst:extra.newFirst||'',newLast:extra.newLast||'',newPhone:extra.newPhone||'',newEmail:extra.newEmail||'',trial:extra.trial,leave:extra.leave,pcoach:extra.pcoach,adult:extra.adult,adultEmail:extra.adultEmail||'',by}),{mode:'direct'});
   }
   if(role!=='coach') return {ok:false,errors:['Bu işlem için yetkiniz yok.']};
   const cu=DB.currentUser.coachId; DB.changeRequests=DB.changeRequests||[];
@@ -2278,7 +2290,8 @@ function athFormHtml(a,pre){
     <div class="field" id="af_statusBox"><label for="af_status">Durum</label><select id="af_status" onchange="afToggle()">${opt([['active','Aktif'],['passive','Devam etmiyor']],V('status',a&&a.status!=='trial'?a.status:'active'))}</select></div>
   </div>
   <div class="field" id="af_pcoachBox" style="display:none;"><label for="af_pcoach">Özel ders antrenörü</label><select id="af_pcoach">${DB.coaches.map(x=>`<option value="${escHtml(x.id)}" ${(a&&a.coach===x.id)?'selected':''}>${escHtml(x.name)}</option>`).join('')}</select></div>
-  ${a?(a.adult?'<div class="note-banner">Yetişkin sporcu</div>':''):'<label style="display:flex;gap:8px;align-items:center;margin:8px 0;font-size:14px;"><input type="checkbox" id="af_adult" onchange="afToggle()"> Yetişkin sporcu (veli bilgisi gerekmez)</label>'}
+  ${a?(a.adult?'<div class="note-banner">Yetişkin sporcu</div>':''):'<label style="display:flex;gap:8px;align-items:center;margin:8px 0;font-size:14px;"><input type="checkbox" id="af_adult" onchange="afToggle()"> Yetişkin sporcu (veli bilgisi gerekmez)</label><div id="af_adultSec" style="display:none;"><div class="field"><label for="af_email">Yetişkin sporcu e-posta adresi</label><input id="af_email" type="email" inputmode="email" autocomplete="off" maxlength="120" placeholder="ornek@mail.com" value="'+escHtml(V('email',''))+'"></div></div>'}
+  ${isAdultAth(a)&&role==='admin'?`<div class="field"><label for="af_email">Yetişkin sporcu e-posta adresi</label><input id="af_email" type="email" inputmode="email" autocomplete="off" maxlength="120" placeholder="ornek@mail.com" value="${escHtml(a.email||'')}"></div>`:''}
   <div id="af_trial" style="display:none;"><div class="section-title">Deneme bilgisi</div>
     <div class="field"><label for="af_tsrc">Bizi nereden buldu?</label><select id="af_tsrc"><option value="">Seçin</option>${opt(TRIAL_SOURCES.map(x=>[x,x]),V('t_source',trial?trial.source:''))}</select></div>
     <div class="field"><label for="af_tnote">Ek not (isteğe bağlı)</label><input id="af_tnote" maxlength="120" value="${escHtml(V('t_note',trial?trial.sourceNote:''))}"></div>
@@ -2323,7 +2336,7 @@ function athOpen(editId,pre){
 function athRaw(){
   const v=id=>{const e=document.getElementById(id); return e?e.value:'';};
   return {first:v('af_first'),last:v('af_last'),dob:v('af_dob'),gender:v('af_gender'),level:v('af_level'),group:v('af_group'),phone:v('af_phone'),license:v('af_license'),status:v('af_status'),
-    parent:v('af_parent'),pfirst:v('af_pfirst'),plast:v('af_plast'),pphone:v('af_pphone'),pemail:v('af_pemail'),t_source:v('af_tsrc'),t_note:v('af_tnote'),t_date:v('af_tdate'),t_interest:v('af_tint'),l_cat:v('af_lcat'),l_note:v('af_lnote')};
+    parent:v('af_parent'),pfirst:v('af_pfirst'),plast:v('af_plast'),pphone:v('af_pphone'),pemail:v('af_pemail'),email:v('af_email'),t_source:v('af_tsrc'),t_note:v('af_tnote'),t_date:v('af_tdate'),t_interest:v('af_tint'),l_cat:v('af_lcat'),l_note:v('af_lnote')};
 }
 function athNewGroup(){
   if(role!=='admin') return;
@@ -2334,7 +2347,7 @@ function athNewGroup(){
 function athSubmit(){
   const r0=athRaw(); const edit=window.__athEdit;
   const c={first:r0.first,last:r0.last,dob:r0.dob,gender:r0.gender,level:r0.level,group:r0.group,phone:r0.phone,license:r0.license,status:r0.status};
-  const r=submitAthlete(c,edit,{pcoach:(document.getElementById('af_pcoach')||{}).value||'',adult:!!(document.getElementById('af_adult')||{}).checked,existing:r0.parent,newFirst:r0.pfirst,newLast:r0.plast,newPhone:r0.pphone,newEmail:r0.pemail,
+  const r=submitAthlete(c,edit,{pcoach:(document.getElementById('af_pcoach')||{}).value||'',adult:!!(document.getElementById('af_adult')||{}).checked,existing:r0.parent,newFirst:r0.pfirst,newLast:r0.plast,newPhone:r0.pphone,newEmail:r0.pemail,adultEmail:(document.getElementById('af_adult')||{}).checked?r0.email:'',
     trial:{source:r0.t_source,sourceNote:r0.t_note,trialDate:r0.t_date,interest:r0.t_interest},leave:{category:r0.l_cat,note:r0.l_note}});
   if(!r.ok){const el=document.getElementById('af_result'); el.style.display='block'; el.className='grp-result bad'; el.innerHTML='<ul class="ai-list">'+r.errors.map(x=>`<li>${escHtml(x)}</li>`).join('')+'</ul>'; return;}
   mgmtMsg=r.mode==='request'?'Talep yöneticiye gönderildi. Onaylanınca uygulanacak.':(edit?'Sporcu güncellendi.':(c.group==='trial'?'Deneme kaydı eklendi.':'Sporcu eklendi.'));
@@ -6216,7 +6229,7 @@ function cPlManualSubmit(){
     const orig=g?g.enrolled:0; const pend=g?DB.athletes.filter(a=>a.group===g.id&&a.addedBy&&a.counted===false).length:0;
     if(g) g.enrolled=orig+pend;
     window.__coachDirect=me; let res;
-    try{ res=applyAthleteAdd(c,{newFirst:extra.newFirst||'',newLast:extra.newLast||'',newPhone:extra.newPhone||'',newEmail:extra.newEmail||'',trial:extra.trial,pcoach:me,adult:extra.adult,byCoach:me,by:{role:'coach',id:me}}); }
+    try{ res=applyAthleteAdd(c,{newFirst:extra.newFirst||'',newLast:extra.newLast||'',newPhone:extra.newPhone||'',newEmail:extra.newEmail||'',trial:extra.trial,pcoach:me,adult:extra.adult,adultEmail:extra.adultEmail||'',byCoach:me,by:{role:'coach',id:me}}); }
     finally{ window.__coachDirect=null; if(g) g.enrolled=orig; }
     return res.ok?Object.assign(res,{mode:'direct'}):res;
   };
@@ -8568,7 +8581,7 @@ function prValidate(f,editId){
   if(!nm(f.last)) e.push('Soyad 2-30 karakter olmalı ve yalnızca harf içermeli.');
   if(PR_REL.indexOf(f.relation)<0) e.push('İlişki seçin.');
   const ph=String(f.phone||'').trim(); if(!/^[0-9 +()\-]{7,20}$/.test(ph)) e.push('Telefon geçersiz.');
-  const em=String(f.email||'').trim(); if(em&&!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(em)) e.push('E-posta geçersiz.');
+  const em=String(f.email||'').trim(); if(em&&!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(em)) e.push('E-posta geçersiz.'); else if(em){ const d=emDupMsg(em,'parent',editId); if(d) e.push(d); }
   const dg=s=>String(s||'').replace(/\D/g,'').slice(-10);
   const dup=DB.parents.find(p=>p.id!==editId&&dg(p.phone)&&dg(p.phone)===dg(ph)); if(dup) e.push('Bu telefonla kayıtlı veli var: '+dup.name+'. Yeni kayıt yerine onu sporcuyla eşleştirin.');
   return e;
@@ -13035,6 +13048,47 @@ function parMissToggle(){ parMissOnly=!parMissOnly; renderParents($('#content'))
       c.insertAdjacentHTML('afterbegin',`<div class="card" style="margin-bottom:12px;display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between;font-size:13.5px;"><span>${miss.length?`<b style="color:var(--red);">${miss.length}</b> velinin e-posta adresi eksik veya geçersiz (toplam ${DB.parents.length} veli).`:'Tüm velilerin e-posta adresi kayıtlı.'}</span>${miss.length?`<button class="btn sm ${parMissOnly?'primary':''}" onclick="parMissToggle()">${parMissOnly?'Tümünü göster':'Yalnızca eksikleri göster'}</button>`:''}</div>`);
     }catch(e){ console.error(e); } }; }
 { const _ps=prSave; prSave=function(f,kids){ if(role==='admin'){ const em=String((f&&f.email)||'').trim(); if(!em) return {ok:false,errors:['Veli e-posta adresi gerekli.']}; } return _ps.apply(this,arguments); }; }
+
+/* ---- Yetişkin sporcu e-postası: form görünürlüğü, düzenleme, canlı çakışma uyarısı, Veliler özeti ---- */
+{ const _t=afToggle; afToggle=function(){ _t();
+    const ad=document.getElementById('af_adult'), sec=document.getElementById('af_adultSec'); if(sec) sec.style.display=(ad&&ad.checked)?'':'none';
+  }; }
+{ const _as=athSubmit; athSubmit=function(){
+    const edit=window.__athEdit, a=edit?DB.athletes.find(x=>x.id===edit):null, inp=document.getElementById('af_email');
+    if(a&&isAdultAth(a)&&role==='admin'&&inp){
+      const v=String(inp.value||'').trim().toLowerCase(); const res=document.getElementById('af_result');
+      const bad=(m)=>{ if(res){ res.style.display='block'; res.className='grp-result bad'; res.innerHTML='<ul class="ai-list"><li>'+escHtml(m)+'</li></ul>'; } };
+      if(!v){ bad('Yetişkin sporcu için e-posta adresi gerekli.'); return; }
+      if(!emOk(v)){ bad('Yetişkin sporcu e-posta adresi geçersiz.'); return; }
+      const d=emDupMsg(v,'athlete',a.id); if(d){ bad(d); return; }
+      const changed=String(a.email||'').toLowerCase()!==v;
+      if(changed){ a.email=v; save(); }
+      _as.apply(this,arguments);
+      const r2=document.getElementById('af_result');
+      if(changed&&r2&&r2.classList.contains('bad')&&/Değişiklik yapmadınız/.test(r2.textContent)){ mgmtMsg='Sporcu güncellendi.'; closeDrawer(); if(route==='athletes') renderAthletes($('#content')); }
+      return;
+    }
+    return _as.apply(this,arguments); }; }
+document.addEventListener('input',function(e){
+  const t=e.target; if(!t||!t.id) return; if(['af_pemail','af_email','pr_e','pe_e'].indexOf(t.id)<0) return;
+  let ex=['',''];
+  if(t.id==='af_email'&&window.__athEdit) ex=['athlete',window.__athEdit];
+  if(t.id==='pe_e'){ const bt=[...document.querySelectorAll('button')].find(x=>/prEditSave\('/.test(x.getAttribute('onclick')||'')); const m=bt&&/prEditSave\('([^']+)'\)/.exec(bt.getAttribute('onclick')); if(m) ex=['parent',m[1]]; }
+  const msg=emDupMsg(t.value,ex[0],ex[1]); let h=document.getElementById('hint_'+t.id);
+  if(msg){ if(!h){ h=document.createElement('div'); h.id='hint_'+t.id; h.setAttribute('role','alert'); h.style.cssText='font-size:12px;color:var(--red);margin-top:4px;'; t.insertAdjacentElement('afterend',h); } h.textContent=msg; }
+  else if(h) h.remove();
+});
+{ const _rp2=renderParents; renderParents=function(c){
+    _rp2(c);
+    try{ if(role!=='admin') return; const card=[...c.querySelectorAll('.card')].find(x=>/e-posta adresi/.test(x.textContent)&&x.querySelector('button, span')); if(!card) return;
+      const cnt={}; DB.parents.forEach(p=>{ const k=String(p.email||'').trim().toLowerCase(); if(k) cnt[k]=(cnt[k]||0)+1; });
+      DB.athletes.filter(a=>isAdultAth(a)&&a.email).forEach(a=>{ const k=String(a.email).trim().toLowerCase(); cnt[k]=(cnt[k]||0)+1; });
+      const dups=Object.keys(cnt).filter(k=>cnt[k]>1);
+      const am=DB.athletes.filter(a=>a.status==='active'&&isAdultAth(a)&&!emOk(a.email));
+      let h=''; if(dups.length) h+='<div style="margin-top:6px;color:var(--red);">⚠ Birden fazla kayıtta kullanılan e-posta: '+dups.map(escHtml).join(', ')+'</div>';
+      if(am.length) h+='<div style="margin-top:6px;">E-postası eksik yetişkin sporcu ('+am.length+'): '+am.map(a=>escHtml(a.name)).join(', ')+' <span style="color:var(--muted);">(Sporcular sayfasından düzenleyin)</span></div>';
+      if(h){ const first=card.firstElementChild; if(first) first.insertAdjacentHTML('beforeend',''); card.insertAdjacentHTML('beforeend','<div style="width:100%;font-size:13px;">'+h+'</div>'); }
+    }catch(e){ console.error(e); } }; }
 
 /* ============ INIT ============ */
 boot();
