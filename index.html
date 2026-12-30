@@ -13226,6 +13226,35 @@ function plBlkCardHtml(){
 
 { const _sp=plSlotProblem; plSlotProblem=function(athId,coachId,ds,h){ const r=_sp.apply(this,arguments); if(r&&(role==='parent'||role==='athlete')&&/dolu/.test(r)&&plBlockOn(coachId,ds,h)) return 'öğretmen bu saatte özel ders vermiyor'; return r; }; }
 
+/* ---- Yoklama: yerine atanan/bekleyen dersler için doğrudan yoklama alma ---- */
+function attGoto(gid,ds){
+  if(!hubItem('attendance')) return; route='attendance'; render();
+  const dt=document.getElementById('attDate'), sel=document.getElementById('attGroup'); if(!dt||!sel) return;
+  dt.value=ds; if(dt.onchange) dt.onchange();
+  if(![...sel.options].some(o=>o.value===gid)){ sel.insertAdjacentHTML('beforeend','<option value="'+escHtml(gid)+'">'+escHtml((DB.groups.find(g=>g.id===gid)||{}).name||gid)+'</option>'); }
+  sel.value=gid; if(sel.onchange) sel.onchange();
+}
+function attPendingFor(me){
+  const out=[], today=todayStr(); const days=Number(typeof PAY_GRACE!=='undefined'?PAY_GRACE:3);
+  for(let k=0;k<=days;k++){ const ds=fbAddDays(today,-k);
+    DB.groups.forEach(g=>{ try{
+      if(!groupOnDay(g,ds)||gCancelled(g,ds)||attTaken(g.id,ds)) return;
+      if(!attRespOn(g,ds,me)) return;
+      if(!(g.coach===me||g.assistant===me||subGroupIds(me,ds).indexOf(g.id)>-1||effCoach(g,ds)===me)) return;
+      if(k===0&&!attLate(g,ds)) return;
+      out.push({g,ds}); }catch(e){} }); }
+  return out.sort((a,b)=>a.ds<b.ds?-1:a.ds>b.ds?1:0);
+}
+{ const _rp=renderAttendance; renderAttendance=function(c){
+    _rp(c);
+    try{ if(role!=='coach') return; const me=(DB.currentUser||{}).coachId; const L=attPendingFor(me); if(!L.length) return;
+      c.insertAdjacentHTML('afterbegin','<div class="card" style="margin-bottom:12px;"><div style="font-weight:700;margin-bottom:6px;">⏳ Yoklaması bekleyen dersler</div><div style="font-size:12.5px;color:var(--muted);margin-bottom:6px;">Dersten sonra 3 gün içinde alınmayan yoklama hakedişe yazılmaz. Yerinize atandığınız dersler de burada görünür.</div>'
+        +L.map(x=>'<div style="display:flex;gap:10px;align-items:center;justify-content:space-between;padding:7px 0;border-top:1px solid var(--line);flex-wrap:wrap;"><span><b>'+escHtml(fmtDate(x.ds))+'</b> · '+escHtml(gTimeOn(x.g,x.ds))+' · '+escHtml(x.g.name)+'</span><button class="btn sm primary" onclick="attGoto(\''+x.g.id+'\',\''+x.ds+'\')">Yoklama al</button></div>').join('')+'</div>');
+    }catch(e){ console.error(e); } }; }
+{ const _pi=pxItems; pxItems=function(r){ let h=_pi.apply(this,arguments);
+    try{ if(role==='coach'){ const me=(DB.currentUser||{}).coachId; r.pend.forEach(x=>{ if(x.cid===me||!x.cid) h=h.replace(new RegExp('(⏳ '+x.ds.split('-').reverse().join('\\.')+' · '+x.gn.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+')'),'$1 <button class="btn sm primary" onclick="attGoto(\''+x.gid+'\',\''+x.ds+'\')">Yoklama al</button>'); }); } }catch(e){}
+    return h; }; }
+
 /* ============ INIT ============ */
 boot();
 </script>
