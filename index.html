@@ -13255,6 +13255,22 @@ function attPendingFor(me){
     try{ if(role==='coach'){ const me=(DB.currentUser||{}).coachId; r.pend.forEach(x=>{ if(x.cid===me||!x.cid) h=h.replace(new RegExp('(⏳ '+x.ds.split('-').reverse().join('\\.')+' · '+x.gn.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+')'),'$1 <button class="btn sm primary" onclick="attGoto(\''+x.gid+'\',\''+x.ds+'\')">Yoklama al</button>'); }); } }catch(e){}
     return h; }; }
 
+/* ============ Yoklama listesi: geçmiş tarihte eksik kalan sporcular ============ */
+/* 1) Grup geçmişinin ilk kaydından önceki günler (katılış tarihi sonradan öne çekilmişse) ilk gruba sayılır */
+{ const _g=cGrpAt; cGrpAt=function(a,ds){ let r=_g(a,ds);
+    try{ if(!r&&a&&a.joined&&okDateStr(a.joined)&&ds>=a.joined){ const h=(a.groupHistory||[]).slice().sort((x,y)=>String(x.from).localeCompare(String(y.from)));
+        if(h.length&&ds<h[0].from&&!(a.leave&&a.leave.date&&ds>=a.leave.date)) r=h[0].group; } }catch(e){} return r; }; }
+/* 2) Sonradan pasife alınan sporcu, ayrılış tarihinden önceki günlerin yoklamasında görünür (attPaint hepsini siliyordu) */
+{ const _p=attPaint; attPaint=function(){
+    const w=document.getElementById('attGridWrap'); const hid=[];
+    try{ const dt=(document.getElementById('attDate')||{}).value;
+      if(w) w.querySelectorAll('.attn-item').forEach(row=>{ const sl=row.querySelector('select'); if(!sl) return; const a=DB.athletes.find(x=>x.id===sl.dataset.a);
+        if(a&&a.status==='passive'&&a.leave&&a.leave.date&&dt&&dt<a.leave.date) hid.push(row); }); }catch(e){}
+    hid.forEach(r=>r.setAttribute('data-keep','1'));
+    const _rm=Element.prototype.remove; 
+    try{ Element.prototype.remove=function(){ if(this.getAttribute&&this.getAttribute('data-keep')==='1') return; return _rm.call(this); }; return _p.apply(this,arguments); }
+    finally{ Element.prototype.remove=_rm; } }; }
+
 /* ============ INIT ============ */
 boot();
 </script>
