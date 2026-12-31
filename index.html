@@ -12720,7 +12720,7 @@ function saveTeamPrices(pool,monthly,terms){
   if(e.length) return {ok:false,errors:e}; if(Object.keys(tt).length) cur.tterms=tt; else delete cur.tterms;
   DB.poolPrices=DB.poolPrices||{}; DB.poolPrices[pool]=cur; save(); return {ok:true,errors:[]};
 }
-function tpSave(pi){ const pl=DB.pools[pi]; if(!pl) return; const terms={}; TERM_MONTHS.forEach(m=>{ terms[m]=(document.getElementById('tp_'+pi+'_'+m)||{}).value; });
+function tpPriceSave(pi){ const pl=DB.pools[pi]; if(!pl) return; const terms={}; TERM_MONTHS.forEach(m=>{ terms[m]=(document.getElementById('tp_'+pi+'_'+m)||{}).value; });
   const r=saveTeamPrices(pl.name,(document.getElementById('tp_m'+pi)||{}).value,terms); const el=document.getElementById('tp_res');
   if(r.ok){ finMsg=pl.name+' takım fiyatları kaydedildi.'; renderFinance($('#content')); return; } if(el){ el.style.color='var(--red)'; el.textContent=pl.name+': '+r.errors.join(' '); } }
 function teamPriceCard(){
@@ -12728,7 +12728,7 @@ function teamPriceCard(){
   return `<div class="card" style="margin-top:16px;"><b>Takım aidat fiyatları (her havuz için)</b>
    <div style="font-size:12.5px;color:var(--muted);margin:4px 0 10px;">Seviyesi “Takım” olan gruplardaki sporcular için aylık aidat. Boş bırakılırsa o havuzun grup aidatı kullanılır. Dönemlik alanı boşsa takım aylık fiyatı × ay sayısı uygulanır. Kayıt, yenileme, aktife alma ve ödeme formlarında tutar otomatik bu fiyattan gelir.</div>
    <div style="overflow-x:auto;"><table><thead><tr><th>Havuz</th><th>Takım aylık aidat</th>${TERM_MONTHS.map(m=>`<th>${m} aylık</th>`).join('')}<th></th></tr></thead><tbody>
-   ${DB.pools.map((pl,pi)=>{ const P=(DB.poolPrices||{})[pl.name]||{}; return `<tr><td>${escHtml(pl.name)}</td><td><input id="tp_m${pi}" inputmode="decimal" style="${inp}" value="${P.team||''}"></td>${TERM_MONTHS.map(m=>`<td><input id="tp_${pi}_${m}" inputmode="decimal" style="${inp}" value="${(P.tterms||{})[m]||''}"></td>`).join('')}<td><button class="btn sm primary" onclick="tpSave(${pi})">Kaydet</button></td></tr>`; }).join('')}</tbody></table></div><div id="tp_res" style="font-size:12.5px;margin-top:6px;"></div></div>`;
+   ${DB.pools.map((pl,pi)=>{ const P=(DB.poolPrices||{})[pl.name]||{}; return `<tr><td>${escHtml(pl.name)}</td><td><input id="tp_m${pi}" inputmode="decimal" style="${inp}" value="${P.team||''}"></td>${TERM_MONTHS.map(m=>`<td><input id="tp_${pi}_${m}" inputmode="decimal" style="${inp}" value="${(P.tterms||{})[m]||''}"></td>`).join('')}<td><button class="btn sm primary" onclick="tpPriceSave(${pi})">Kaydet</button></td></tr>`; }).join('')}</tbody></table></div><div id="tp_res" style="font-size:12.5px;margin-top:6px;"></div></div>`;
 }
 (function(){
   const ins=(arr,id,after,o)=>{ if(!arr||arr.some(x=>x.id===id)) return; const i=arr.findIndex(x=>x.id===after); arr.splice(i>=0?i+1:arr.length,0,o); };
