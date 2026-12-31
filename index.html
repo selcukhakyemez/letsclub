@@ -13271,6 +13271,189 @@ function attPendingFor(me){
     try{ Element.prototype.remove=function(){ if(this.getAttribute&&this.getAttribute('data-keep')==='1') return; return _rm.call(this); }; return _p.apply(this,arguments); }
     finally{ Element.prototype.remove=_rm; } }; }
 
+/* ============ ANTRENMAN: hedefe göre taslak + onay + ayrıntı gizliliği ============ */
+/* Veri bölünmesi: 'trainings' = herkese açık özet (tarih, tür); 'trainPlans' = ayrıntı (yalnızca yönetici + grubun antrenörü); 'trainGoals' = hedefler */
+['trainPlans','trainGoals'].forEach(k=>{ if(C_COLLS.indexOf(k)<0) C_COLLS.push(k); if(!SB_SPECS.some(s=>s.c===k)) SB_SPECS.push({c:k,t:'arr'}); if(SB_WRITE.coach.indexOf(k)<0) SB_WRITE.coach.push(k); });
+if(typeof AU_COLL==='object'){ AU_COLL.trainPlans='Antrenman planı'; AU_COLL.trainGoals='Antrenman hedefi'; }
+try{ AU_SKIP.add('trainPlans'); AU_SKIP.add('trainGoals'); }catch(e){}
+const TP_BANDS=[{k:'7-9',lo:7,hi:9},{k:'10-12',lo:10,hi:12},{k:'13-14',lo:13,hi:14},{k:'15-16',lo:15,hi:16}];
+const TP_CAP={'7-9':1200,'10-12':2000,'13-14':2200,'15-16':2300};   /* saatte en çok metre (kulüp tercihi; kaynaklardan esinlenildi) */
+const TP_CUT={'7-9':0,'10-12':.15,'13-14':.25,'15-16':.30};          /* yarış öncesi azaltma */
+const TP_RATE={'10-12':2,'13-14':1.5,'15-16':1};                      /* aylık gerçekçi gelişim sınırı % (kulüp tercihi) */
+const TP_LAND={'10-12':'Kara 15 dk: eklem açma 4 dk · omuz kol çevirme ve duvarda kürek kemiği 4 dk · kısa plank + sırtüstü kol-bacak 4 dk · sıçrama ve yumuşak iniş 3 dk',
+ '13-14':'Kara 15 dk: eklem açma 4 dk · hafif lastik bantla omuz 4 dk · plank çeşitleri 4 dk · çıkışa yönelik sıçrama 3 dk',
+ '15-16':'Kara 15 dk: eklem açma 4 dk · lastik bantla omuz 4 dk · plank + hafif sağlık topu 4 dk · sıçrama ve squat 3 dk'};
+const TP_DRILL={'Serbest':'yüksek dirsek, tek kol serbest','Sırt':'tek kol sırt, gövde dönüşü','Kurbağalama':'kol-bacak koordinasyonu, süzülme','Kelebek':'tek kol kelebek, dalga hareketi','IM':'dört stil geçişli drill'};
+function tpBandOf(a){ const y=athAgeYears(a); if(y==null) return null; const b=TP_BANDS.find(x=>y>=x.lo&&y<=x.hi); return b?b.k:null; }
+function tpFull(t){ if(!t) return t; const p=(DB.trainPlans||[]).find(x=>x.id===t.id); return p?Object.assign({},t,p):t; }
+tpFind=function(g,d){ const id=tpId(g,d); const p=(DB.trainPlans||[]).find(x=>x.id===id); const pub=(DB.trainings||[]).find(t=>t.id===id||(t.group===g&&t.date===d)); if(!p&&!pub) return null; return Object.assign({},pub||{},p||{}); };
+tpCardHtml=(function(_o){ return function(t,clickable){
+  if(!tpCanEdit()) return `<div class="card" style="margin-bottom:10px;"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;"><b>${escHtml(fmtDate(t.date))}</b><span class="badge aqua">${escHtml(t.focus||'Antrenman')}</span></div></div>`;
+  const badge=t.status==='Taslak'?' <span class="badge amber">Taslak</span>':'';
+  return _o(t,clickable).replace('</b><span',badge+'</b><span'); }; })(tpCardHtml);
+function tpCommit(rec,publish,extra){
+  DB.trainPlans=DB.trainPlans||[]; DB.trainings=DB.trainings||[];
+  const plan=Object.assign({},rec,extra||{},{status:publish?'Onaylı':'Taslak'});
+  const i=DB.trainPlans.findIndex(x=>x.id===plan.id); if(i>-1) DB.trainPlans[i]=plan; else DB.trainPlans.push(plan);
+  const j=DB.trainings.findIndex(x=>x.id===rec.id);
+  if(publish){ const pub={id:rec.id,group:rec.group,date:rec.date,focus:rec.focus,by:rec.by,updated:rec.updated,approved:true}; if(j>-1) DB.trainings[j]=pub; else DB.trainings.push(pub); }
+  else if(j>-1) DB.trainings.splice(j,1);
+}
+function tpExtra(id){ const p=(DB.trainPlans||[]).find(x=>x.id===id); return p?{auto:p.auto,goal:p.goal,warn:p.warn,bands:p.bands}:{}; }
+function tpSaveCore(publish,okMsg){
+  tpReadDom(); if(!tpSel.draft) return;
+  const r=tpValidate({group:tpSel.group,date:tpSel.date,focus:tpSel.draft.focus,note:tpSel.draft.note,sets:tpSel.draft.sets});
+  if(r.errors.length){ tpSel.err=r.errors.join(' '); tpSel.msg=''; renderTrainPlan($('#content')); return; }
+  tpCommit(r.rec,publish,tpExtra(r.rec.id)); save(); tpSel.key=''; tpSel.err=''; tpSel.msg=okMsg+': '+groupName(r.rec.group)+' — '+fmtDate(r.rec.date)+'.'; renderTrainPlan($('#content'));
+}
+tpSave=function(){ const p=(DB.trainPlans||[]).find(x=>x.id===tpId(tpSel.group,tpSel.date)); if(p&&p.status==='Taslak') tpSaveCore(false,'Taslak kaydedildi (henüz derse eklenmedi)'); else tpSaveCore(true,'Antrenman programı kaydedildi'); };
+function tpApprove(){ if(!tpCanEdit()) return; tpSaveCore(true,'Onaylandı ve derse eklendi'); }
+tpDelete=function(){
+  if(!tpCanEdit()||!canViewGroup(tpSel.group)) return;
+  const t=tpFind(tpSel.group,tpSel.date); if(!t) return;
+  if(!tpSel.confirmDel){ tpReadDom(); tpSel.confirmDel=true; renderTrainPlan($('#content')); return; }
+  DB.trainings=(DB.trainings||[]).filter(x=>x.id!==t.id); DB.trainPlans=(DB.trainPlans||[]).filter(x=>x.id!==t.id); save();
+  tpSel.key=''; tpSel.confirmDel=false; tpSel.err=''; tpSel.msg='Antrenman programı silindi.'; renderTrainPlan($('#content'));
+};
+tpCopy=function(){
+  tpReadDom(); const to=($('#tp_copy_to')||{}).value||''; const t=tpFind(tpSel.group,tpSel.date);
+  const bad=m=>{ tpSel.err=m; tpSel.msg=''; renderTrainPlan($('#content')); };
+  if(!t) return bad('Kopyalamak için önce programı kaydedin.');
+  if(!tpDateOk(to)) return bad('Kopyalanacak tarihi seçin.');
+  if(to===t.date) return bad('Aynı güne kopyalanamaz.');
+  if(tpFind(tpSel.group,to)) return bad(fmtDate(to)+' tarihinde zaten bir program var. Üzerine yazılmaz.');
+  const r=tpValidate({group:t.group,date:to,focus:t.focus,note:t.note,sets:t.sets||[{part:'Ana set',text:t.note||'',meters:t.meters}]});
+  if(r.errors.length) return bad(r.errors.join(' '));
+  tpCommit(r.rec,true,{}); save(); tpSel.err=''; tpSel.msg='Program '+fmtDate(to)+' tarihine kopyalandı.'; renderTrainPlan($('#content'));
+};
+/* AI Asistan geçmişi ayrıntıyı plandan alır */
+{ const _ai=aiTraining; aiTraining=function(gid){ const o=DB.trainings; try{ DB.trainings=(o||[]).map(t=>{ const f=tpFull(t); return Object.assign({},f,{meters:Number(f.meters||0)}); }); return _ai(gid); } finally{ DB.trainings=o; } }; }
+/* Eski kayıtlar: ayrıntıyı plana taşı, herkese açık satırdan sil (yönetici uygulamayı açınca) */
+let tpMigDone=false;
+function tpMigrate(){
+  if(tpMigDone||role!=='admin'||!DB||!Array.isArray(DB.trainings)) return; tpMigDone=true;
+  DB.trainPlans=DB.trainPlans||[]; const old=DB.trainings.filter(t=>t&&(t.sets!==undefined||t.note!==undefined||t.meters!==undefined)); if(!old.length) return;
+  old.forEach(t=>{ if(!DB.trainPlans.some(p=>p.id===t.id)) DB.trainPlans.push(Object.assign({},t,{status:'Onaylı'})); });
+  save();
+  setTimeout(()=>{ try{ let n=0; DB.trainings=DB.trainings.map(t=>{ if(t&&(t.sets!==undefined||t.note!==undefined||t.meters!==undefined)&&DB.trainPlans.some(p=>p.id===t.id)){ n++; return {id:t.id,group:t.group,date:t.date,focus:t.focus,by:t.by,updated:t.updated,approved:true}; } return t; }); if(n) save(); }catch(e){ console.error(e); } },4000);
+}
+{ const _r=render; render=function(){ try{ tpMigrate(); }catch(e){ console.error(e); } return _r.apply(this,arguments); }; }
+
+/* ---- hedef + otomatik taslak ---- */
+function tpParseTime(s){ s=String(s||'').trim().replace(',','.'); let m; if(m=s.match(/^(\d{1,2}):(\d{1,2}(?:\.\d{1,2})?)$/)) return parseInt(m[1],10)*60+parseFloat(m[2]); if(/^\d{1,3}(\.\d{1,2})?$/.test(s)) return parseFloat(s); return NaN; }
+const tpEvDist=e=>parseInt(String(e),10)||0, tpEvStroke=e=>/IM/.test(e)?'IM':(String(e).split(' ')[1]||'Serbest');
+function tpBest(ath,ev){ const v=(DB.records||[]).filter(r=>r.athlete===ath&&r.event===ev&&r.type!=='Test'&&r.event!=='T30').map(r=>Number(r.time)).filter(x=>x>0); return v.length?Math.min.apply(null,v):null; }
+function tpCss(ath){ const a=tpBest(ath,'200 Serbest'), b=tpBest(ath,'400 Serbest'); return (a&&b&&b>a)?(b-a)/2:null; }
+function tpGoals(gid){ return (DB.trainGoals||[]).filter(g=>g.group===gid); }
+function tpGoalInfo(g){
+  const t=todayStr(); const left=Math.max(0,Math.round((parseYmd(g.date)-parseYmd(t))/864e5)); const weeks=(left/7);
+  let cur=null, ath=null, band=null;
+  if(g.athlete){ ath=DB.athletes.find(a=>a.id===g.athlete); cur=tpBest(g.athlete,g.event); band=ath?tpBandOf(ath):null; }
+  else { const gm=DB.athletes.filter(a=>a.status==='active'&&a.group===g.group&&tpBandOf(a)&&tpBandOf(a)!=='7-9'); const v=gm.map(a=>tpBest(a.id,g.event)).filter(Boolean); if(v.length) cur=v.reduce((s,x)=>s+x,0)/v.length; const bs=[...new Set(gm.map(tpBandOf))]; band=bs.length===1?bs[0]:null; }
+  let msg='', warn=false;
+  if(cur==null) msg='Bu branşta kayıtlı derece yok; gerçekçilik karşılaştırması yapılamıyor.';
+  else if(g.target>=cur) msg='Hedef mevcut dereceden ('+fmtTime(cur)+') yavaş veya aynı.';
+  else { const gap=cur-g.target, pct=gap/cur*100, months=Math.max(left/30.4,0.25), need=pct/months, lim=band?TP_RATE[band]:null;
+    msg='Mevcut '+(g.athlete?'derece ':'grup ortalaması ')+fmtTime(cur)+' → hedef '+fmtTime(g.target)+' (fark '+gap.toFixed(2)+' sn, %'+pct.toFixed(1)+'). Kalan '+left+' gün; gereken ilerleme ayda yaklaşık %'+need.toFixed(1)+'.';
+    if(lim&&need>lim){ warn=true; msg+=' ⚠ İddialı hedef: bu yaş grubu için gerçekçi sınır ayda yaklaşık %'+lim+' (kulüp varsayımı).'; } }
+  return {left,weeks,cur,msg,warn};
+}
+function tpPlanOf(gid,ds){ return (DB.trainPlans||[]).find(p=>p.id===tpId(gid,ds)); }
+function tpGenDraft(goal,ds,idx){
+  const g=DB.groups.find(x=>x.id===goal.group); if(!g) return null;
+  const b=gBlockOn(g,ds); if(!b) return null; const mm=gBlockMin(b); const total=mm[1]-mm[0]; if(!(total>=30)) return null;
+  let roster=cRoster(g.id,ds).filter(a=>a.status==='active'&&(!goal.athlete||a.id===goal.athlete));
+  const byBand={}; roster.forEach(a=>{ const k=tpBandOf(a); if(k){ (byBand[k]=byBand[k]||[]).push(a); } });
+  const bands=TP_BANDS.map(x=>x.k).filter(k=>byBand[k]); if(!bands.length) return null;
+  const start=goal.created, daysLeft=Math.round((parseYmd(goal.date)-parseYmd(ds))/864e5);
+  const frac=(parseYmd(ds)-parseYmd(start))/Math.max(1,(parseYmd(goal.date)-parseYmd(start)));
+  const phase=daysLeft<=14?'Keskinleştirme':(frac<.4?'Hazırlık':'Gelişim');
+  const stroke=tpEvStroke(goal.event), dist=tpEvDist(goal.event), pace50=goal.target/(dist/50);
+  const warns=[], sets=[]; let note=[]; let focusMain=null, totalM=0;
+  const rnd=x=>Math.max(50,Math.round(x/50)*50);
+  bands.forEach(k=>{
+    const pre=bands.length>1?'['+k+'] ':''; const push=(part,text,m)=>sets.push({part,text:(pre+text).slice(0,200),meters:String(m||'')});
+    const young=k==='7-9'; const land=!young&&total>=45; const swimMin=land?total-15:total;
+    let cap=TP_CAP[k]*swimMin/60; let f=1;
+    if(!young&&phase==='Keskinleştirme'){ f=daysLeft<=7?.5:(1-TP_CUT[k]); }
+    const S=Math.max(300,Math.floor(cap*f/50)*50);
+    const rot=young?['Teknik','Koordinasyon','Süzülme','Nefes','Ayak çalışması']:(phase==='Hazırlık'?['Teknik','Dayanıklılık','Dayanıklılık','Teknik']:phase==='Gelişim'?['Dayanıklılık','Teknik','Sprint','Dayanıklılık']:['Sprint','Teknik','Sprint']);
+    const focus=rot[idx%rot.length]; if(!focusMain) focusMain=focus;
+    if(land) push('Kondisyon',TP_LAND[k],0);
+    const warm=rnd(S*.18), drill=rnd(S*.17), cool=rnd(S*.08); let main=Math.floor((S-warm-drill-cool)/50)*50; if(main<100) main=100;
+    push('Isınma',warm+' m karışık, rahat tempo; her 4. uzunlukta ayak veya kol çalışması',warm);
+    const nd=Math.max(1,Math.round(drill/50)); push('Teknik / drill',nd+'x50 '+(young?'oyunlu teknik: ':'')+(TP_DRILL[stroke]||TP_DRILL.Serbest)+', 15 sn dinlenme',nd*50);
+    let txt, mt;
+    if(young){ const d=25, n=Math.max(2,Math.round(main/d)); mt=n*d; txt=n+'x25 '+(focus==='Nefes'?'nefes ritmi':focus==='Ayak çalışması'?'tahta ile ayak':focus==='Süzülme'?'itiş ve süzülme':focus==='Koordinasyon'?'oyunlu koordinasyon':'teknik odaklı '+stroke.toLowerCase())+', 20 sn dinlenme'; }
+    else if(focus==='Sprint'){ const d=dist>=100?50:25; const n=Math.max(2,Math.min(12,Math.round(Math.min(main,500)/d))); mt=n*d; txt=phase==='Keskinleştirme'&&goal.target?n+'x'+d+' hedef yarış temposu ('+fmtTime(pace50*d/50)+' sn), 40 sn dinlenme':n+'x'+d+' '+stroke.toLowerCase()+' maksimum hız, 30 sn dinlenme'; }
+    else if(focus==='Teknik'){ const n=Math.max(2,Math.round(main/100)); mt=n*100; txt=n+'x100 '+(stroke==='IM'?'IM':stroke.toLowerCase())+' teknik odaklı, 15 sn dinlenme'; }
+    else { const d=(k==='10-12')?100:200; const n=Math.max(2,Math.round(main/d)); mt=n*d; txt=n+'x'+d+' '+(stroke==='IM'?'IM':stroke.toLowerCase())+', 20 sn dinlenme, sabit tempo'; }
+    push('Ana set',txt,mt); push('Soğuma',cool+' m çok rahat yüzüş',cool);
+    totalM+=warm+nd*50+mt+cool;
+    if(k==='15-16') warns.push('15-16 yaş: omuz ağrısı olan sporcuyu takip edin.');
+    if(young) warns.push('7-9 yaş: süre hedefi yok, teknik ve su hâkimiyeti.');
+    const ths=(byBand[k]).filter(a=>a.id===goal.athlete||!goal.athlete).map(a=>({a,c:tpCss(a.id)})).filter(x=>x.c&&!young);
+    ths.slice(0,3).forEach(x=>note.push('Tempo — '+x.a.name+': eşik 100 m ≈ '+fmtTime(x.c)+' (200/400 m derecesinden, yaklaşık)'));
+  });
+  const past=(DB.trainPlans||[]).filter(p=>p.group===goal.group&&p.date<ds&&p.meters).sort((a,c)=>c.date.localeCompare(a.date)).slice(0,3);
+  if(past.length){ const avg=past.reduce((s,p)=>s+p.meters,0)/past.length; if(totalM>avg*1.15) warns.push('Ani hacim artışı: son antrenmanların ortalamasından (%'+Math.round((totalM/avg-1)*100)+') fazla.'); }
+  const goalTxt='Hedef: '+goal.event+' '+fmtTime(goal.target)+' ('+fmtDate(goal.date)+') · dönem: '+phase;
+  const full=(goalTxt+(note.length?' · '+note.join(' · '):'')+(warns.length?' · '+warns.join(' ')+'':'')).slice(0,300);
+  return {sets:sets.slice(0,12),focus:focusMain,note:full,warn:warns,bands,phase,truncated:sets.length>12};
+}
+function tpGoalSave(){
+  const g=v=>($('#'+v)||{}).value||''; const gid=tpSel.group;
+  if(!tpCanEdit()||!canViewGroup(gid)) return; const grp=DB.groups.find(x=>x.id===gid); if(!gIsTeam(grp)) return;
+  const target=tpParseTime(g('tg_time')), date=g('tg_date'), ev=g('tg_event'), ath=g('tg_ath');
+  const bad=m=>{ tpSel.err=m; tpSel.msg=''; renderTrainPlan($('#content')); };
+  if(TIME_EVENTS.indexOf(ev)<0||ev==='T30') return bad('Branş seçin.');
+  if(!(target>5&&target<3600)) return bad('Hedef dereceyi 1:09.50 veya 69.5 biçiminde yazın.');
+  if(!tpDateOk(date)||date<=todayStr()) return bad('Hedef tarih ileri bir gün olmalı.');
+  if(ath){ const a=DB.athletes.find(x=>x.id===ath&&x.group===gid); if(!a) return bad('Sporcu bu grupta değil.'); const b=tpBandOf(a); if(!b||b==='7-9') return bad('Süre hedefi 10-16 yaş için girilir (7-9 yaşta süre hedefi yok; 17 yaş ve üstü için taslak yazılmaz).'); }
+  DB.trainGoals=DB.trainGoals||[];
+  const goal={id:'tg'+Date.now()+Math.floor(Math.random()*1000),group:gid,athlete:ath,event:ev,target:Math.round(target*100)/100,date,created:todayStr(),by:role==='coach'?(DB.currentUser.coachId||''):'admin'};
+  DB.trainGoals.push(goal); save(); const n=tpGoalGen(goal.id,true); if(typeof n==='string') return bad(n);
+}
+function tpGoalGen(id,fromSave){
+  const goal=(DB.trainGoals||[]).find(x=>x.id===id); if(!goal||!tpCanEdit()||!canViewGroup(goal.group)) return 'Hedef bulunamadı.';
+  const g=DB.groups.find(x=>x.id===goal.group); let n=0, idx=0, skipped=0; const t0=todayStr();
+  for(let i=0;i<120&&n<6;i++){ const ds=fbAddDays(t0,i); if(ds>goal.date) break; if(!groupOnDay(g,ds)||gCancelled(g,ds)) continue; idx++; if(tpFind(goal.group,ds)) continue;
+    const d=tpGenDraft(goal,ds,idx-1); if(!d){ skipped++; continue; }
+    const rec={id:tpId(goal.group,ds),group:goal.group,date:ds,focus:d.focus,note:d.note,sets:d.sets.map(s=>({part:s.part,text:s.text,meters:tpNum(s.meters)||0})),meters:0,by:role==='coach'?(DB.currentUser.coachId||''):'admin',updated:todayStr()};
+    rec.meters=rec.sets.reduce((s,x)=>s+x.meters,0);
+    tpCommit(rec,false,{auto:true,goal:goal.id,warn:d.warn,bands:d.bands}); n++; }
+  save(); tpSel.err=''; tpSel.msg=n?(n+' ders için taslak yazıldı. Taslakları açıp düzenleyin ve onaylayın; onaylayana kadar veli ve sporcu göremez.'):('Yeni taslak yazılmadı'+(skipped?' (7 yaş altı veya 17 yaş üstü ya da ders saati kısa olan dersler atlandı).':'. Önümüzdeki derslerin hepsi için zaten program var.'));
+  renderTrainPlan($('#content')); return n;
+}
+function tpGoalDel(id){ const g=(DB.trainGoals||[]).find(x=>x.id===id); if(!g||!canViewGroup(g.group)||!tpCanEdit()) return; DB.trainGoals=DB.trainGoals.filter(x=>x.id!==id); save(); tpSel.msg='Hedef silindi (yazılmış taslaklar ve programlar korunur).'; renderTrainPlan($('#content')); }
+function tpGoalCard(gid){
+  const grp=DB.groups.find(x=>x.id===gid); if(!gIsTeam(grp)) return '';
+  const ath=DB.athletes.filter(a=>a.group===gid&&a.status==='active'&&tpBandOf(a)&&tpBandOf(a)!=='7-9').sort((a,b)=>a.name.localeCompare(b.name,'tr'));
+  const goals=tpGoals(gid); const drafts=(DB.trainPlans||[]).filter(p=>p.group===gid&&p.status==='Taslak').sort((a,b)=>a.date.localeCompare(b.date));
+  const minD=fbAddDays(todayStr(),1);
+  return `<div class="card" id="tp_goalcard" style="margin-top:12px;"><b>🎯 Hedefe göre antrenman taslağı</b>
+  <div style="font-size:12.5px;color:var(--muted);margin:4px 0 10px;">Hedef derece ve tarihe göre sıradaki 6 dersin taslağını yazar. Siz düzenler ve onaylarsınız; onaylanana kadar veli ve sporcu görmez. Yalnızca Takım grupları; 7 yaş altı ve 17 yaş üstü için taslak yazılmaz.</div>
+  <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;">
+   <div class="field" style="margin:0;"><label for="tg_ath">Kimin için</label><select id="tg_ath"><option value="">Tüm grup</option>${ath.map(a=>`<option value="${escHtml(a.id)}">${escHtml(a.name)}</option>`).join('')}</select></div>
+   <div class="field" style="margin:0;"><label for="tg_event">Branş</label><select id="tg_event">${TIME_EVENTS.filter(e=>e!=='T30').map(e=>`<option>${escHtml(e)}</option>`).join('')}</select></div>
+   <div class="field" style="margin:0;max-width:130px;"><label for="tg_time">Hedef derece</label><input id="tg_time" placeholder="1:09.50" inputmode="decimal"></div>
+   <div class="field" style="margin:0;"><label for="tg_date">Hedef tarih</label><input type="date" id="tg_date" min="${minD}"></div>
+   <button class="btn primary" onclick="tpGoalSave()">Hedefi kaydet ve taslak yaz</button></div>
+  ${goals.length?`<div style="margin-top:12px;display:grid;gap:8px;">${goals.map(g=>{ const i=tpGoalInfo(g); const a=g.athlete?athleteName(g.athlete):'Tüm grup'; return `<div style="border:1px solid var(--line,#ddd);border-radius:10px;padding:10px;"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;"><b>${escHtml(a)} · ${escHtml(g.event)} · ${escHtml(fmtTime(g.target))} · ${escHtml(fmtDate(g.date))}</b><span><button class="btn sm" onclick="tpGoalGen('${g.id}')">Sonraki dersleri yaz</button> <button class="btn sm ghost" onclick="tpGoalDel('${g.id}')">Sil</button></span></div><div style="font-size:12.5px;margin-top:4px;${i.warn?'color:var(--red);':'color:var(--muted);'}">${escHtml(i.msg)}</div></div>`; }).join('')}</div>`:''}
+  ${drafts.length?`<div style="margin-top:12px;"><b>Onay bekleyen taslaklar (${drafts.length})</b><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;">${drafts.map(p=>`<button class="btn sm" onclick="tpLoad('${p.date}')">${escHtml(fmtDate(p.date))} · ${escHtml(p.focus||'')}</button>`).join('')}</div></div>`:''}
+  <details style="margin-top:12px;font-size:12.5px;color:var(--muted);"><summary>Kurallar nereden geliyor?</summary><div style="margin-top:6px;">
+   <b>Kaynaklı (genel çerçeve):</b> yaşa göre haftalık hacim aralıkları (İngiliz Swimmer Pathway, Swim BC), teknik her yaşta taslağın parçası, kritik hız ile tempo hesabı (400 m − 200 m süresi)/2 (13+ yaşta yaklaşık değer).<br>
+   <b>Kulüp tercihi / varsayım (kaynaksız):</b> saatte en çok 2000 / 2200 / 2300 m, yarış öncesi azaltma %15 / %25 / %30 (son hafta %50), aylık gerçekçi ilerleme sınırları, 15 dk kara çalışması içeriği, set yapıları. Bir antrenör kontrol etmelidir.</div></details></div>`;
+}
+{ const _r=renderTrainPlan; renderTrainPlan=function(c){ _r(c);
+  try{ if(!tpCanEdit()) return;
+    c.insertAdjacentHTML('beforeend',tpGoalCard(tpSel.group));
+    const p=(DB.trainPlans||[]).find(x=>x.id===tpId(tpSel.group,tpSel.date)); const sv=c.querySelector('button[onclick="tpSave()"]');
+    if(p&&p.status==='Taslak'&&sv){ sv.insertAdjacentHTML('afterend',' <button class="btn primary" style="background:var(--green,#1a8f5c);" onclick="tpApprove()">Onayla ve derse ekle</button>');
+      const card=sv.closest('.card'); if(card) card.insertAdjacentHTML('afterbegin','<div class="note-banner" role="status">📝 Bu bir TASLAK: onaylanana kadar veli ve sporcu görmez. Düzenleyip "Onayla ve derse ekle"ye basın.'+((p.warn&&p.warn.length)?'<br>⚠ '+p.warn.map(escHtml).join('<br>⚠ ')+'':'')+'</div>'); }
+    else if(p&&p.status==='Onaylı'&&sv){ const card=sv.closest('.card'); if(card&&p.auto) card.insertAdjacentHTML('afterbegin','<div class="note-banner" role="status">✅ Onaylandı — derse eklendi. Veli ve sporcu yalnızca antrenman türünü görür.</div>'); }
+  }catch(e){ console.error(e); } }; }
+
 /* ============ INIT ============ */
 boot();
 </script>
