@@ -13454,6 +13454,127 @@ function tpGoalCard(gid){
     else if(p&&p.status==='Onaylı'&&sv){ const card=sv.closest('.card'); if(card&&p.auto) card.insertAdjacentHTML('afterbegin','<div class="note-banner" role="status">✅ Onaylandı — derse eklendi. Veli ve sporcu yalnızca antrenman türünü görür.</div>'); }
   }catch(e){ console.error(e); } }; }
 
+/* ============ Antrenman taslağı çeşitliliği: şablon havuzu + son antrenmanları tekrar etmeme ============ */
+function tpHash(s){ let h=0; s=String(s); for(let i=0;i<s.length;i++) h=(h*31+s.charCodeAt(i))|0; return Math.abs(h); }
+function tpPick(list,seed,used){ const n=list.length; for(let k=0;k<n;k++){ const it=list[(seed+k)%n]; if(!used||used.indexOf(it.id)<0) return it; } return list[seed%n]; }
+const tpSt=s=>s==='IM'?'IM':s.toLowerCase();
+function tpWarmLib(W,st){ const c=Math.floor(W/100), a=W>=400?200:100, b=W-a, n50=Math.max(0,Math.round(b/50));
+  return [
+   {id:'w1',t:W+' m karışık, rahat tempo; her 4. uzunlukta ayak veya kol çalışması',m:W},
+   {id:'w2',t:c+'x(50 '+tpSt(st==='IM'?'Serbest':st)+' + 50 ayak), 15 sn dinlenme',m:c*100},
+   {id:'w3',t:a+' m serbest rahat + '+n50+'x50 (25 drill / 25 tam yüzüş), 10 sn',m:a+n50*50},
+   {id:'w4',t:c+'x100 (50 ayak / 50 çekiş), 15 sn dinlenme',m:c*100},
+   {id:'w5',t:'4x50 artan tempo + '+Math.max(0,Math.round((W-200)/50))+'x50 seçmeli stil rahat, 10 sn',m:200+Math.max(0,Math.round((W-200)/50))*50} ].filter(x=>x.m>=100);
+}
+function tpDrillLib(D,st,young){ const n=Math.max(1,Math.round(D/50)); const L={
+  'Serbest':['yüksek dirsek','tek kol serbest','yumruk serbest (yumrukla kulaç)','6 vuruş yan ayak + 3 kulaç'],
+  'Sırt':['tek kol sırt','gövde dönüşü, çene yukarıda','çift kol sırt, kontrollü','bardak dengesi ile ayak (sakin kafa)'],
+  'Kurbağalama':['kol-bacak koordinasyonu','2 bacak 1 kol, süzülme','kol çekişi ve uzun süzülme','bacak: tahta ile dar diz'],
+  'Kelebek':['tek kol kelebek','3 sağ-3 sol kelebek','dalga hareketi, sırtüstü kelebek ayağı','kısa kelebek: 2 kulaç + süzülme'],
+  'IM':['25 kelebek drill + 25 sırt drill','25 kurbağalama drill + 25 serbest drill','dört stil geçişli drill','dönüş geçişleri: stil değiştirerek duvar çalışması']}[st]||[];
+  const pre=young?'oyunlu teknik: ':'';
+  return L.map((x,i)=>({id:'d'+st[0]+i,t:n+'x50 '+pre+x+', 15 sn dinlenme',m:n*50}));
+}
+function tpMainLib(focus,M,ctx){
+  const {st,k,dist,target,pace50,young,phase}=ctx; const s=tpSt(st); const out=[]; const r=(x,u)=>Math.max(u,Math.round(x/u)*u);
+  const P=(id,t,m)=>out.push({id,t:t.slice(0,190),m});
+  if(young){ const n=Math.max(2,Math.round(M/25));
+    if(focus==='Nefes'){ P('y1',n+'x25 nefes ritmi (2 kulaçta bir nefes), 20 sn',n*25); P('y2',Math.max(2,Math.round(M/50))+'x50 (25 su altı nefes verme / 25 tam yüzüş), 20 sn',Math.max(2,Math.round(M/50))*50); }
+    else if(focus==='Ayak çalışması'){ P('y1',n+'x25 tahta ile ayak, 20 sn',n*25); P('y2',Math.max(2,Math.round(M/50))+'x50 (25 sırtüstü ayak / 25 yüzüstü ayak), 20 sn',Math.max(2,Math.round(M/50))*50); }
+    else if(focus==='Süzülme'){ P('y1',n+'x25 itiş ve uzun süzülme (kaç kulaçta geçti sayılır), 20 sn',n*25); P('y2',Math.max(2,Math.round(M/50))+'x50 süzülme + 3 kulaç tekrarı, 20 sn',Math.max(2,Math.round(M/50))*50); }
+    else if(focus==='Koordinasyon'){ P('y1',n+'x25 oyunlu koordinasyon (ritim, yön değiştirme), 20 sn',n*25); P('y2',Math.max(2,Math.round(M/50))+'x50 (25 tek kol / 25 tam) dönüşümlü, 20 sn',Math.max(2,Math.round(M/50))*50); }
+    else { P('y1',n+'x25 teknik odaklı '+s+', 20 sn',n*25); P('y2',Math.max(2,Math.round(M/50))+'x50 (25 drill / 25 tam '+s+'), 20 sn',Math.max(2,Math.round(M/50))*50); P('y3',Math.max(2,Math.round(M/75))+'x75 (25 ayak / 25 drill / 25 tam), 20 sn',Math.max(2,Math.round(M/75))*75); }
+    return out; }
+  if(focus==='Dayanıklılık'){ const d=(k==='10-12')?100:200, n=Math.max(2,Math.round(M/d));
+    P('e1',n+'x'+d+' '+s+', 20 sn dinlenme, sabit tempo',n*d);
+    P('e2',n+'x'+d+' '+s+' azalan tempo (her 2 tekrarda biraz hızlı), 20 sn',n*d);
+    const b=(M>=1100&&k!=='10-12')?100:50, pyr=9*b; if(pyr<=M+100) P('e3',b+'-'+2*b+'-'+3*b+'-'+2*b+'-'+b+' m piramit '+s+', 15 sn dinlenme',pyr);
+    const n3=Math.max(1,Math.round(M/(3*d))); P('e4',n3+'x(1. '+d+' m çekiş, 2. ayak, 3. tam '+s+'), 20 sn',n3*3*d);
+    const n5=Math.max(2,Math.round(M/(d*2))); P('e5',n5+'x('+d+' rahat + '+d+' tempolu '+s+'), 15 sn',n5*d*2);
+    if(M>=800) P('e6','Kırık yüzüş: '+Math.max(1,Math.round(M/400))+'x400 '+s+' (her 100 m sonunda 10 sn), 40 sn',Math.max(1,Math.round(M/400))*400);
+  } else if(focus==='Teknik'){ const n=Math.max(2,Math.round(M/100));
+    P('t1',n+'x100 '+s+' teknik odaklı, 15 sn',n*100);
+    P('t2',Math.max(2,Math.round(M/75))+'x75 (25 drill / 50 tam '+s+'), 15 sn',Math.max(2,Math.round(M/75))*75);
+    P('t3',n+'x100 '+s+' kulaç sayısını her tekrarda 1 azaltarak, 20 sn',n*100);
+    P('t4',Math.max(2,Math.round(M/150))+'x150 (50 tek kol / 50 ayak / 50 tam '+s+'), 20 sn',Math.max(2,Math.round(M/150))*150);
+    P('t5',Math.max(2,Math.round(M/50))+'x50 '+s+' "tam kulaç, yavaş ve uzun", 15 sn',Math.max(2,Math.round(M/50))*50);
+  } else if(focus==='Sprint'){ const d1=dist>=100?50:25; const n=Math.max(2,Math.min(12,Math.round(Math.min(M,500)/d1)));
+    P('s1',n+'x'+d1+' '+s+' maksimum hız, 30 sn',n*d1);
+    P('s2',Math.max(2,Math.min(10,Math.round(Math.min(M,500)/50)))+'x50 (25 hızlı / 25 rahat) '+s+', 20 sn',Math.max(2,Math.min(10,Math.round(Math.min(M,500)/50)))*50);
+    P('s3',Math.max(2,Math.min(12,Math.round(Math.min(M,400)/25)))+'x25 çıkışlı maksimum '+s+', 40 sn',Math.max(2,Math.min(12,Math.round(Math.min(M,400)/25)))*25);
+    P('s4',Math.max(1,Math.min(6,Math.round(Math.min(M,450)/75)))+'x75 (15 m su altı vuruşla çıkış + hızlı '+s+'), 40 sn',Math.max(1,Math.min(6,Math.round(Math.min(M,450)/75)))*75);
+    if(target&&phase!=='Hazırlık'){ const p=Math.max(2,Math.min(10,Math.round(Math.min(M,500)/50))); P('s5',p+'x50 hedef yarış temposu ('+fmtTime(pace50)+' sn), 40 sn',p*50);
+      if(dist>=100){ const q=Math.max(2,Math.min(6,Math.round(Math.min(M,600)/100))); P('s6',q+'x100 hedef tempoda ('+fmtTime(pace50*2)+' sn), 60 sn',q*100); } }
+  } else if(focus==='IM'){ const n=Math.max(2,Math.round(M/100));
+    P('m1',n+'x100 IM (her stil 25), 20 sn',n*100);
+    P('m2',Math.max(2,Math.round(M/200))+'x200 IM, 30 sn',Math.max(2,Math.round(M/200))*200);
+    P('m3',Math.max(2,Math.round(M/50))+'x50 zayıf stil odaklı, 15 sn',Math.max(2,Math.round(M/50))*50);
+  } else { const n=Math.max(2,Math.round(M/100)); P('g1',n+'x100 '+s+', 20 sn',n*100); }
+  return out;
+}
+function tpGenDraft(goal,ds,idx){
+  const g=DB.groups.find(x=>x.id===goal.group); if(!g) return null;
+  const b=gBlockOn(g,ds); if(!b) return null; const mm=gBlockMin(b); const total=mm[1]-mm[0]; if(!(total>=30)) return null;
+  const roster=cRoster(g.id,ds).filter(a=>a.status==='active'&&(!goal.athlete||a.id===goal.athlete));
+  const byBand={}; roster.forEach(a=>{ const k=tpBandOf(a); if(k) (byBand[k]=byBand[k]||[]).push(a); });
+  const bands=TP_BANDS.map(x=>x.k).filter(k=>byBand[k]); if(!bands.length) return null;
+  const start=goal.created, daysLeft=Math.round((parseYmd(goal.date)-parseYmd(ds))/864e5);
+  const frac=(parseYmd(ds)-parseYmd(start))/Math.max(1,(parseYmd(goal.date)-parseYmd(start)));
+  const phase=daysLeft<=14?'Keskinleştirme':(frac<.4?'Hazırlık':'Gelişim');
+  const stroke=tpEvStroke(goal.event), dist=tpEvDist(goal.event), pace50=goal.target/(dist/50);
+  const info=tpGoalInfo(goal); const gapPct=info.cur?Math.max(0,(info.cur-goal.target)/info.cur*100):null;
+  /* geçmiş: bu grubun son planları (tekrarı önlemek için) */
+  const prev=(DB.trainPlans||[]).filter(p=>p.group===goal.group&&p.date<ds&&p.status).sort((a,c)=>c.date.localeCompare(a.date)).slice(0,6);
+  const usedW=[],usedD=[],usedM=[]; prev.forEach(p=>{ if(p.tpl){ usedW.push(p.tpl[0]); usedD.push(p.tpl[1]); usedM.push(p.tpl[2]); } });
+  const seq=(DB.trainPlans||[]).filter(p=>p.goal===goal.id).length+idx;
+  const warns=[], sets=[], note=[], tpl=[]; let focusMain=null, totalM=0; const rnd=x=>Math.max(50,Math.round(x/50)*50);
+  bands.forEach((k,bi)=>{
+    const pre=bands.length>1?'['+k+'] ':''; const push=(part,text,m)=>sets.push({part,text:(pre+text).slice(0,200),meters:String(m||'')});
+    const young=k==='7-9'; const land=!young&&total>=45; const swimMin=land?total-15:total;
+    let f=1; if(!young&&phase==='Keskinleştirme') f=daysLeft<=7?.5:(1-TP_CUT[k]);
+    /* hafif dalgalanma: haftanın ağır/hafif günü (aynı hacmi tekrar etmemek için) */
+    const wave=[1,.92,1,.85][seq%4];
+    const S=Math.max(300,Math.floor(TP_CAP[k]*swimMin/60*f*(young?1:wave)/50)*50);
+    let rot; if(young) rot=['Teknik','Koordinasyon','Süzülme','Nefes','Ayak çalışması'];
+    else if(phase==='Hazırlık') rot=['Teknik','Dayanıklılık','Dayanıklılık','Teknik','Dayanıklılık']; else if(phase==='Gelişim') rot=(gapPct!=null&&gapPct<1.5)?['Sprint','Teknik','Dayanıklılık','Sprint']:['Dayanıklılık','Teknik','Sprint','Dayanıklılık','Dayanıklılık']; else rot=['Sprint','Teknik','Sprint'];
+    if(stroke==='IM'&&!young) rot=rot.concat(['IM']);
+    let focus=rot[(seq+bi)%rot.length]; const last=prev[0]; if(last&&last.focus===focus&&rot.length>1) focus=rot[(seq+bi+1)%rot.length];
+    if(!focusMain) focusMain=focus;
+    if(land) push('Kondisyon',TP_LAND[k],0);
+    const warm=rnd(S*[.16,.18,.2][seq%3]), drill=rnd(S*[.14,.17,.2][(seq+bi+1)%3]), cool=rnd(S*[.06,.08,.1][(seq+2)%3]); let main=Math.floor((S-warm-drill-cool)/50)*50; if(main<100) main=100;
+    const wl=tpPick(tpWarmLib(warm,stroke),tpHash(ds+goal.id+'w'),usedW), dl=tpPick(tpDrillLib(drill,stroke,young),tpHash(ds+goal.id+'d'),usedD);
+    const ctx={st:stroke,k,dist,target:goal.target,pace50,young,phase};
+    let mains=tpMainLib(focus,young?main:Math.floor(main*(S>=2000?.62:1)/50)*50,ctx); const ml=tpPick(mains,tpHash(ds+goal.id+'m'),usedM);
+    push('Isınma',wl.t,wl.m); push('Teknik / drill',dl.t,dl.m); push('Ana set',ml.t,ml.m); let sum=wl.m+dl.m+ml.m;
+    /* hacim büyükse ikinci set: çekiş/ayak/kulaç farklı bir odakla */
+    const rest=S-sum-cool; if(!young&&bands.length===1&&rest>=300){ const f2=focus==='Dayanıklılık'?'Teknik':(focus==='Teknik'?'Dayanıklılık':'Teknik'); const m2=tpPick(tpMainLib(f2,Math.floor(rest/50)*50,ctx),tpHash(ds+goal.id+'m2'),[ml.id]); push('Ana set',m2.t,m2.m); sum+=m2.m; }
+    push('Soğuma',cool+[' m çok rahat yüzüş, kulaç uzunluğunu koru',' m rahat, seçmeli stil; nabzı düşürün',' m rahat yüzüş, her 4. uzunlukta sırtüstü'][tpHash(ds+'c')%3],cool);
+    totalM+=sum+cool; if(bi===0) tpl.push(wl.id,dl.id,ml.id);
+    if(k==='15-16') warns.push('15-16 yaş: omuz ağrısı olan sporcuyu takip edin.');
+    if(young) warns.push('7-9 yaş: süre hedefi yok, teknik ve su hâkimiyeti.');
+    byBand[k].map(a=>({a,c:tpCss(a.id)})).filter(x=>x.c&&!young).slice(0,3).forEach(x=>note.push('Tempo — '+x.a.name+': eşik 100 m ≈ '+fmtTime(x.c)+' (200/400 m derecesinden, yaklaşık)'));
+  });
+  const past=prev.filter(p=>p.meters); if(past.length){ const avg=past.slice(0,3).reduce((s,p)=>s+p.meters,0)/Math.min(3,past.length); if(totalM>avg*1.15) warns.push('Ani hacim artışı: son antrenmanların ortalamasından %'+Math.round((totalM/avg-1)*100)+' fazla.'); }
+  const bilgi=[]; if(gapPct!=null&&goal.athlete) bilgi.push('hedefe fark %'+gapPct.toFixed(1));
+  const goalTxt='Hedef: '+goal.event+' '+fmtTime(goal.target)+' ('+fmtDate(goal.date)+') · dönem: '+phase+(bilgi.length?' · '+bilgi.join(', '):'');
+  const full=(goalTxt+(note.length?' · '+note.join(' · '):'')+(warns.length?' · '+warns.join(' '):'')).slice(0,300);
+  return {sets:sets.slice(0,12),focus:focusMain,note:full,warn:warns,bands,phase,tpl,truncated:sets.length>12};
+}
+/* tpl bilgisini plana yaz (tekrar önleme) */
+{ const _c=tpCommit; tpCommit=function(rec,publish,extra){ return _c(rec,publish,extra); }; }
+tpGoalGen=function(id,fromSave){
+  const goal=(DB.trainGoals||[]).find(x=>x.id===id); if(!goal||!tpCanEdit()||!canViewGroup(goal.group)) return 'Hedef bulunamadı.';
+  const g=DB.groups.find(x=>x.id===goal.group); let n=0, idx=0, skipped=0; const t0=todayStr();
+  for(let i=0;i<120&&n<6;i++){ const ds=fbAddDays(t0,i); if(ds>goal.date) break; if(!groupOnDay(g,ds)||gCancelled(g,ds)) continue; idx++; if(tpFind(goal.group,ds)) continue;
+    const d=tpGenDraft(goal,ds,n); if(!d){ skipped++; continue; }
+    const rec={id:tpId(goal.group,ds),group:goal.group,date:ds,focus:d.focus,note:d.note,sets:d.sets.map(s=>({part:s.part,text:s.text,meters:tpNum(s.meters)||0})),meters:0,by:role==='coach'?(DB.currentUser.coachId||''):'admin',updated:todayStr()};
+    rec.meters=rec.sets.reduce((s,x)=>s+x.meters,0);
+    tpCommit(rec,false,{auto:true,goal:goal.id,warn:d.warn,bands:d.bands,tpl:d.tpl}); n++; }
+  save(); tpSel.err=''; tpSel.msg=n?(n+' ders için taslak yazıldı. Taslakları açıp düzenleyin ve onaylayın; onaylayana kadar veli ve sporcu göremez.'):('Yeni taslak yazılmadı'+(skipped?' (7 yaş altı veya 17 yaş üstü ya da ders saati kısa olan dersler atlandı).':'. Önümüzdeki derslerin hepsi için zaten program var.'));
+  renderTrainPlan($('#content')); return n;
+};
+tpExtra=function(id){ const p=(DB.trainPlans||[]).find(x=>x.id===id); return p?{auto:p.auto,goal:p.goal,warn:p.warn,bands:p.bands,tpl:p.tpl}:{}; };
+
 /* ============ INIT ============ */
 boot();
 </script>
