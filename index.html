@@ -13666,6 +13666,49 @@ crdGf=function(id){ const r=gfSave({athlete:id,kind:cV('cg_kind'),qty:cV('cg_qty
 /* Paket uyarısında hediye saatleri (mevcut pakete eklenenler) */
 { const _pb=pkgBanner; pkgBanner=function(id){ let h=_pb.apply(this,arguments); try{ const n=athletePackages(id).filter(p=>!p.gift).reduce((s,p)=>s+(p.giftHours||0),0); if(n&&/<\/div>$/.test(h)) h=h.replace(/<\/div>$/,` 🎁 Bunun <b>${n}</b> saati hediye.</div>`); }catch(e){} return h; }; }
 
+/* ============ ÖZEL DERSTEN GRUBA GEÇİŞ: sporcu kartından, özel ders eğitmeni ve paketi korunur ============ */
+{ const _h=cGrpHistPush; cGrpHistPush=function(a,fromDs){ try{ if(a&&a.kind==='private'&&(!a.group||a.group==='private')) a.privToGroup=true; }catch(e){} return _h.apply(this,arguments); }; }
+{ const _g=cGrpAt; cGrpAt=function(a,ds){ const r=_g(a,ds); try{ if(r&&a.privToGroup&&a.groupSince&&ds<a.groupSince&&!(a.groupHistory||[]).length) return ''; }catch(e){} return r; }; }
+{ const _e=applyAthleteEdit; applyAthleteEdit=function(id,changes,by){
+  const a=DB.athletes.find(x=>x.id===id); let keep=null;
+  try{ if(a&&a.kind==='private'&&!a.group&&a.coach&&changes&&'group' in changes&&changes.group&&changes.group!=='private'&&changes.group!=='trial'){
+      const pend=(DB.privateLessons||[]).some(p=>p.athlete===id&&p.date>=todayStr()&&(p.status==='Onay bekliyor'||p.status==='Onaylandı'));
+      if(pend||athletePackages(id).some(p=>pkgRemaining(p)>0)) keep=a.coach; } }catch(e){}
+  const r=_e.apply(this,arguments);
+  try{ if(r&&r.ok&&keep){ const b=DB.athletes.find(x=>x.id===id); if(b){ b.coach=keep; save(); } } }catch(e){ console.error(e); }
+  return r; }; }
+function athToGroupOpen(id){
+  if(role!=='admin'||window.__asst) return; const a=DB.athletes.find(x=>x.id===id); if(!a) return;
+  const gs=DB.groups.filter(g=>!(g.endDate&&g.endDate<todayStr())).sort((x,y)=>String(x.name).localeCompare(String(y.name),'tr'));
+  const rem=athletePackages(id).reduce((s,p)=>s+Math.max(0,pkgRemaining(p)),0);
+  openDrawerHtml(`<div class="drawer-head"><div><div style="font-weight:800;font-size:16px;">Gruba geçir · ${escHtml(a.name)}</div><div style="font-size:12.5px;color:var(--muted);">Şu an: ${a.kind==='private'?'özel ders':'grupsuz'}${a.coach?' · eğitmen '+escHtml(coachName(a.coach)):''}</div></div><button class="close-x" onclick="closeDrawer()">✕</button></div>
+  <div class="drawer-body" style="padding-top:14px;">
+   <div class="field"><label for="mv_g">Hangi grup?</label><select id="mv_g" onchange="athMvPrice()"><option value="">Seçin</option>${gs.map(g=>{ const full=!!(g.capacity&&g.enrolled>=g.capacity); return `<option value="${escHtml(g.id)}"${full?' disabled':''}>${escHtml(g.name)} · ${escHtml(gSchedText(g))}${full?' (dolu)':''}</option>`; }).join('')}</select></div>
+   <div class="field"><label for="mv_d">Grup dersine başlangıç tarihi</label><input type="date" id="mv_d" value="${todayStr()}"></div>
+   <div class="card" style="margin-bottom:10px;"><label style="display:flex;gap:8px;align-items:center;font-weight:700;"><input type="checkbox" id="mv_fee" onchange="document.getElementById('mv_feebox').style.display=this.checked?'':'none'"> Grup aidatı kaydı da oluştur</label>
+    <div id="mv_feebox" style="display:none;margin-top:8px;"><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;"><div class="field"><label for="mv_fa">Aidat tutarı (₺)</label><input id="mv_fa" inputmode="decimal" placeholder="Grup seçince gelir"></div><div class="field"><label for="mv_fd">Vade tarihi</label><input type="date" id="mv_fd" value="${todayStr()}"></div></div>
+     <label style="display:flex;gap:8px;align-items:center;font-size:13px;margin-bottom:6px;"><input type="checkbox" id="mv_fp" onchange="document.getElementById('mv_fm').style.display=this.checked?'':'none'"> Ödeme alındı</label>
+     <div class="field" id="mv_fm" style="display:none;"><label for="mv_fmm">Ödeme şekli</label><select id="mv_fmm">${PF_METHODS.map(m=>`<option>${m}</option>`).join('')}</select></div></div></div>
+   <div class="note-banner" style="margin-bottom:10px;">Özel ders paketi ${rem?'(<b>'+rem+'</b> saat kalan) ':''}ve özel ders eğitmeni korunur${rem?'':'; kalan paket yoksa sporcu yalnızca grup sporcusu olur'}. Başlangıç tarihinden önceki yoklamalarda listede görünmez. Grup aidatı ve üyelik bilgisini ayrıca sporcu kartından girin.</div>
+   <div id="mv_r" role="alert" style="color:var(--red);font-size:12.5px;min-height:16px;"></div><button class="btn primary" onclick="athToGroupDo('${id}')">Gruba geçir</button></div>`);
+}
+function athMvPrice(){ const g=DB.groups.find(x=>x.id===cV('mv_g')); const i=document.getElementById('mv_fa'); if(g&&i&&!i.dataset.touched){ const pr=Number(((DB.poolPrices||{})[g.pool]||{}).group)||0; if(pr>0) i.value=pr; } }
+function athToGroupDo(id){
+  if(role!=='admin'||window.__asst) return; const r=document.getElementById('mv_r'); const gid=cV('mv_g'), d=cV('mv_d'); const a=DB.athletes.find(x=>x.id===id); const g=DB.groups.find(x=>x.id===gid);
+  const bad=m=>{ if(r) r.textContent=m; };
+  if(!a) return bad('Sporcu bulunamadı.'); if(!g) return bad('Grubu seçin.'); if(g.capacity&&g.enrolled>=g.capacity) return bad('Bu grubun kontenjanı dolu.');
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(d)||d<fbAddDays(todayStr(),-60)||d>fbAddDays(todayStr(),90)) return bad('Başlangıç tarihi geçersiz (en fazla 60 gün önce, 90 gün sonra).');
+  if((document.getElementById('mv_fee')||{}).checked){ const amt=pfNum(cV('mv_fa')); if(!(amt>0)) return bad('Aidat tutarını girin ya da aidat kaydını kapatın.'); if(!/^\d{4}-\d{2}-\d{2}$/.test(cV('mv_fd'))) return bad('Aidat vade tarihini girin.'); }
+  const res=applyAthleteEdit(id,{group:gid},{role:'admin',id:''}); if(!res.ok) return bad((res.errors||[]).join(' ')||'İşlem yapılamadı.');
+  const b=DB.athletes.find(x=>x.id===id); b.groupSince=d; if(b.joined&&b.joined>d) b.joined=d; save();
+  let feeMsg=''; if((document.getElementById('mv_fee')||{}).checked){ const amt=pfNum(cV('mv_fa')), due=cV('mv_fd'), paid=!!(document.getElementById('mv_fp')||{}).checked, m=cV('mv_fmm');
+    if(amt>0&&/^\d{4}-\d{2}-\d{2}$/.test(due)){ DB.payments.push({id:'pay'+Date.now()+Math.floor(Math.random()*1000),athlete:id,amount:r2(amt),due,status:paid?'paid':(due<todayStr()?'overdue':'pending'),method:paid?(PF_METHODS.indexOf(m)>-1?m:'Diğer'):'-',type:'Aidat',paidDate:paid?(due>todayStr()?todayStr():due):'',pool:g.pool}); recalcBalances(); save(); feeMsg=' Aidat kaydı eklendi ('+money(r2(amt))+(paid?', ödendi':', bekliyor')+').'; } }
+  closeDrawer(); mgmtMsg=b.name+' '+g.name+' grubuna geçirildi ('+fmtDate(d)+').';+feeMsg; if(typeof cToast==='function') cToast(mgmtMsg); render();
+}
+{ const _oa=openAthlete; openAthlete=function(id){ _oa.apply(this,arguments); try{ const a=DB.athletes.find(x=>x.id===id); const body=$('#drawer .drawer-body'); if(!a||!body||!$('#drawer').classList.contains('open')) return;
+    if(role==='admin'&&!window.__asst&&a.status==='active'&&!a.group&&a.kind==='private') body.insertAdjacentHTML('afterbegin',`<div class="card" style="margin-bottom:12px;"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap;"><span style="font-size:13px;">Bu sporcu yalnızca özel ders alıyor.</span><button class="btn sm primary" onclick="athToGroupOpen('${id}')">➡️ Gruba geçir</button></div></div>`);
+  }catch(e){ console.error(e); } }; }
+
 /* ============ INIT ============ */
 boot();
 </script>
