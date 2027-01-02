@@ -13618,6 +13618,54 @@ function penFx(){
 }
 { const _pd=penDraw; penDraw=function(){ _pd.apply(this,arguments); try{ penFx(); }catch(e){ console.error(e); } }; }
 
+/* ============ HEDİYE: grup dersi (grup + başlangıç/bitiş) + özel ders hediyesi mevcut pakete eklenir ============ */
+if(!GF_KINDS.some(k=>k[0]==='g_grup')) GF_KINDS.push(['g_grup','Grup dersi — belirli grupta, tarih aralığıyla (özel ders alan sporcuya)']);
+{ const _l=gfLabel; gfLabel=function(g){ if(g&&g.ref&&g.ref.eg){ const gr=DB.groups.find(x=>x.id===g.group); return 'grup dersi hediye: '+(gr?gr.name:'grup')+' · '+fmtDate(g.from)+' – '+fmtDate(g.to)+(g.qty?' ('+g.qty+' ders)':''); } return _l(g); }; }
+function gfCountLessons(eg){ let n=0; const end=eg.to||eg.from; for(let d=eg.from,i=0;d<=end&&i<400;d=fbAddDays(d,1),i++) if(egOn(eg,d)) n++; return n; }
+{ const _s=gfSave; gfSave=function(f){
+  if(f&&f.kind==='g_grup'){
+    if(role!=='admin') return {ok:false,errors:['Hediye / extra tanımını yalnızca yönetici yapar.']};
+    const a=DB.athletes.find(x=>x.id===f.athlete); const g=DB.groups.find(x=>x.id===f.ggroup); const e=[];
+    if(!a||a.status!=='active') e.push('Aktif bir sporcu seçin.'); if(!g) e.push('Hediye edilecek grubu seçin.');
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(f.gfrom||'')) e.push('Başlangıç tarihini girin.'); if(!/^\d{4}-\d{2}-\d{2}$/.test(f.gto||'')) e.push('Bitiş tarihini girin.'); else if(f.gto<f.gfrom) e.push('Bitiş tarihi başlangıçtan önce olamaz.');
+    if(String(f.reason||'').trim().length>60) e.push('Açıklama en çok 60 karakter olabilir.');
+    if(e.length) return {ok:false,errors:e};
+    const days=[...groupDows(g)]; const r=egSave({athlete:a.id,group:g.id,days,from:f.gfrom,to:f.gto,note:'Hediye'+(f.reason?' — '+String(f.reason).trim():'')});
+    if(!r.ok) return {ok:false,errors:r.errors};
+    const eg=DB.extraGroups.find(x=>x.id===r.id); eg.gift=true; const n=gfCountLessons(eg);
+    const rec={id:cUid('gf'),scope:'group',unit:'ders',qty:n,reason:String(f.reason||'').trim(),at:todayStr(),group:g.id,from:f.gfrom,to:f.gto,ref:{eg:r.id}};
+    a.gifts=(a.gifts||[]).concat([rec]); save();
+    return {ok:true,errors:[],note:g.name+' grubunda '+fmtDate(f.gfrom)+' – '+fmtDate(f.gto)+' arası '+n+' ders hediye edildi; yoklamada o günlerde listede görünür.'+((r.warn&&r.warn.length)?' ⚠ '+r.warn.join(' '):''),id:rec.id};
+  }
+  const a0=DB.athletes.find(x=>x.id===(f||{}).athlete); let target=null;
+  if(f&&f.kind==='p_ders'&&a0){ const sz=Number(f.size); target=athletePackages(a0.id).filter(p=>!p.gift&&!p.pricePending&&p.pool===f.pool&&(p.size||1)===sz&&pkgRemaining(p)>0).pop()||null; }
+  const r=_s.apply(this,arguments);
+  if(r.ok&&target){ try{ const gr=(a0.gifts||[]).find(x=>x.id===r.id); const pid=gr&&gr.ref&&gr.ref.pkg; const gp=(DB.plPackages||[]).find(x=>x.id===pid);
+      if(gp){ const q=gp.hours; target.hours+=q; target.giftHours=(target.giftHours||0)+q; DB.plPackages=DB.plPackages.filter(x=>x.id!==pid); delete gr.ref.pkg; gr.ref.pkgAdd={id:target.id,qty:q};
+        save(); r.note=q+' saat hediye, mevcut özel ders paketine eklendi (paket toplamı '+target.hours+' saat, kalan '+pkgRemaining(target)+').'; } }catch(e){ console.error(e); } }
+  return r; }; }
+{ const _r=gfRemove; gfRemove=function(athId,gid){
+  const a=DB.athletes.find(x=>x.id===athId); const g=a&&(a.gifts||[]).find(x=>x.id===gid);
+  if(g&&g.ref&&g.ref.eg){ if(role!=='admin') return {ok:false,errors:['Yalnızca yönetici kaldırabilir.']}; DB.extraGroups=(DB.extraGroups||[]).filter(x=>x.id!==g.ref.eg); a.gifts=a.gifts.filter(x=>x.id!==gid); save(); return {ok:true,errors:[]}; }
+  if(g&&g.ref&&g.ref.pkgAdd){ if(role!=='admin') return {ok:false,errors:['Yalnızca yönetici kaldırabilir.']}; const pk=(DB.plPackages||[]).find(x=>x.id===g.ref.pkgAdd.id);
+    if(pk){ if(pkgRemaining(pk)<g.ref.pkgAdd.qty) return {ok:false,errors:['Hediye saatlerin bir kısmı kullanılmış; kaldırılamaz.']}; pk.hours-=g.ref.pkgAdd.qty; pk.giftHours=Math.max(0,(pk.giftHours||0)-g.ref.pkgAdd.qty); }
+    a.gifts=a.gifts.filter(x=>x.id!==gid); save(); return {ok:true,errors:[]}; }
+  return _r.apply(this,arguments); }; }
+/* Formlar: grup, başlangıç, bitiş alanları */
+const GF_GRPHTML=(p)=>`<div id="${p}_grp" style="display:none;"><div class="field"><label for="${p}_gg">Hangi grup?</label><select id="${p}_gg"><option value="">Seçin</option>${DB.groups.slice().sort((x,y)=>String(x.name).localeCompare(String(y.name),'tr')).map(g=>`<option value="${escHtml(g.id)}">${escHtml(g.name)}${g.day?' · '+escHtml(g.day):''}${g.time?' '+escHtml(g.time):''}</option>`).join('')}</select></div><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;"><div class="field"><label for="${p}_gf">Başlangıç</label><input type="date" id="${p}_gf" value="${todayStr()}"></div><div class="field"><label for="${p}_gt">Bitiş</label><input type="date" id="${p}_gt"></div></div><div style="font-size:12px;color:var(--muted);margin-bottom:8px;">Sporcu bu tarihler arasında grubun tüm ders günlerinde yoklama listesinde görünür.</div></div>`;
+function gfKindUi(p){ const k=cV(p+'_kind'); const d=document.getElementById(p+'_grp'); if(d) d.style.display=k==='g_grup'?'':'none'; const q=document.getElementById(p+'_qty'); if(q){ const f=q.closest('.field'); if(f) f.style.display=k==='g_grup'?'none':''; } }
+{ const _k=gfKindChange; gfKindChange=function(){ _k.apply(this,arguments); try{ gfKindUi('gf'); }catch(e){} }; }
+{ const _k=crdGfKind; crdGfKind=function(){ _k.apply(this,arguments); try{ const k=cV('cg_kind'); const d=document.getElementById('cg_grp'); if(d) d.style.display=k==='g_grup'?'':'none'; const q=document.getElementById('cg_qty'); if(q){ const f=q.closest('.field'); if(f) f.style.display=k==='g_grup'?'none':''; } }catch(e){} }; }
+{ const _c=gfCardHtml; gfCardHtml=function(){ return _c.apply(this,arguments).replace('<div class="field"><label for="gf_rs">',GF_GRPHTML('gf')+'<div class="field"><label for="gf_rs">'); }; }
+{ const _c=crdGfForm; crdGfForm=function(a){ let h=_c(a); if(!h) return h; h=h.replace(/\$\{cOpt\(GF_KINDS/,'$&'); return h.replace('<div class="field"><label for="cg_rs">',GF_GRPHTML('cg')+'<div class="field"><label for="cg_rs">').replace(/(<select id="cg_kind"[^>]*>)([\s\S]*?)(<\/select>)/,(m,s,o,e)=>{ const has=/value="g_grup"/.test(o); return has?m:s+o+'<option value="g_grup">'+escHtml(GF_KINDS.find(k=>k[0]==='g_grup')[1])+'</option>'+e; }); }; }
+gfUi=function(){
+  const r=gfSave({athlete:cV('gf_ath'),kind:cV('gf_kind'),qty:cV('gf_qty'),pool:cV('gf_pool'),size:cV('gf_size'),reason:cV('gf_rs'),ggroup:cV('gf_gg'),gfrom:cV('gf_gf'),gto:cV('gf_gt')});
+  cSet('dc',r.ok?'Hediye / extra kaydedildi. '+r.note:'',r.ok?'':r.errors.join(' ')); renderDiscounts($('#content'));
+};
+crdGf=function(id){ const r=gfSave({athlete:id,kind:cV('cg_kind'),qty:cV('cg_qty'),pool:cV('cg_pool'),size:cV('cg_size'),reason:cV('cg_rs'),ggroup:cV('cg_gg'),gfrom:cV('cg_gf'),gto:cV('cg_gt')}); crdMsg(id,r.ok,r.ok?'Hediye kaydedildi. '+r.note:r.errors.join(' ')); };
+/* Paket uyarısında hediye saatleri (mevcut pakete eklenenler) */
+{ const _pb=pkgBanner; pkgBanner=function(id){ let h=_pb.apply(this,arguments); try{ const n=athletePackages(id).filter(p=>!p.gift).reduce((s,p)=>s+(p.giftHours||0),0); if(n&&/<\/div>$/.test(h)) h=h.replace(/<\/div>$/,` 🎁 Bunun <b>${n}</b> saati hediye.</div>`); }catch(e){} return h; }; }
+
 /* ============ INIT ============ */
 boot();
 </script>
