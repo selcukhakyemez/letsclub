@@ -13709,6 +13709,38 @@ function athToGroupDo(id){
     if(role==='admin'&&!window.__asst&&a.status==='active'&&!a.group&&a.kind==='private') body.insertAdjacentHTML('afterbegin',`<div class="card" style="margin-bottom:12px;"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap;"><span style="font-size:13px;">Bu sporcu yalnızca özel ders alıyor.</span><button class="btn sm primary" onclick="athToGroupOpen('${id}')">➡️ Gruba geçir</button></div></div>`);
   }catch(e){ console.error(e); } }; }
 
+/* ============ Eski hediye paketlerini sporcunun ana paketine ekle (yönetici aracı) ============ */
+function gfMigPlan(){
+  const out=[]; (DB.plPackages||[]).filter(p=>p.gift).forEach(gp=>{
+    const a=DB.athletes.find(x=>x.id===gp.athlete); const sz=gp.size||1;
+    const cands=athletePackages(gp.athlete).filter(p=>!p.gift&&p.pool===gp.pool&&(p.size||1)===sz);
+    cands.sort((x,y)=>((pkgRemaining(y)>0)-(pkgRemaining(x)>0))||String(y.createdAt).localeCompare(String(x.createdAt)));
+    out.push({gp,a,target:cands[0]||null,used:pkgUsed(gp)}); });
+  return out;
+}
+function gfMigApply(){
+  if(role!=='admin'||window.__asst) return; const plan=gfMigPlan().filter(x=>x.target&&x.a); if(!plan.length) return;
+  if(!confirm(plan.length+' hediye paketi ilgili sporcuların ana paketine eklenecek. Devam edilsin mi?')) return;
+  let n=0, h=0;
+  plan.forEach(x=>{ const {gp,a,target}=x; const q=Number(gp.hours)||0;
+    (DB.privateLessons||[]).forEach(l=>{ if(l.pkg===gp.id) l.pkg=target.id; });
+    target.hours+=q; target.giftHours=(target.giftHours||0)+q;
+    const rec=(a.gifts||[]).find(g=>g.ref&&g.ref.pkg===gp.id);
+    if(rec){ delete rec.ref.pkg; rec.ref.pkgAdd={id:target.id,qty:q}; }
+    else a.gifts=(a.gifts||[]).concat([{id:cUid('gf'),scope:'private',unit:'ders',qty:q,reason:gp.giftNote||'Eski hediye paketi',at:gp.createdAt||todayStr(),pool:gp.pool,size:gp.size||1,ref:{pkgAdd:{id:target.id,qty:q}}}]);
+    DB.plPackages=DB.plPackages.filter(p=>p.id!==gp.id); n++; h+=q; });
+  save(); cSet('dc','Eski hediye paketlerinden '+n+' tanesi ana pakete eklendi (toplam '+h+' saat).',''); renderDiscounts($('#content'));
+}
+function gfMigCard(){
+  const L=gfMigPlan(); if(!L.length) return '';
+  const ok=L.filter(x=>x.target&&x.a).length;
+  return `<div class="card" style="margin-top:18px;"><div class="section-title" style="margin-top:0;">🎁 Eski hediye paketlerini ana pakete ekle</div>
+   <div style="font-size:12.5px;color:var(--muted);margin-bottom:8px;">Daha önce ayrı paket olarak açılmış hediye saatleri, sporcunun aynı havuz ve ders türündeki ana paketinin üstüne eklenir. Kullanılmış hediye dersler ana pakete bağlanır; toplam saat ve kalan saat değişmez. Uygun ana paketi olmayanlara dokunulmaz.</div>
+   <div style="overflow-x:auto;"><table><thead><tr><th>Sporcu</th><th>Hediye paketi</th><th>Eklenecek ana paket</th><th>Durum</th></tr></thead><tbody>${L.map(x=>`<tr><td>${escHtml(x.a?x.a.name:'—')}</td><td>${x.gp.hours} saat · ${escHtml(x.gp.pool||'')}${(x.gp.size||1)>1?' · '+escHtml(PL_SIZE_LABEL[x.gp.size]):''}${x.used?' · '+x.used+' kullanıldı':''}</td><td>${x.target?x.target.hours+' saat (kalan '+pkgRemaining(x.target)+') → <b>'+(x.target.hours+x.gp.hours)+' saat</b>':'—'}</td><td>${x.target&&x.a?'<span class="badge green">Eklenecek</span>':'<span class="badge amber">Uygun ana paket yok</span>'}</td></tr>`).join('')}</tbody></table></div>
+   ${ok?`<button class="btn primary" style="margin-top:10px;" onclick="gfMigApply()">${ok} hediye paketini ana pakete ekle</button>`:''}</div>`;
+}
+{ const _c=gfCardHtml; gfCardHtml=function(){ return _c.apply(this,arguments)+gfMigCard(); }; }
+
 /* ============ INIT ============ */
 boot();
 </script>
